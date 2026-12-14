@@ -1711,13 +1711,12 @@ article select {
   height: 15px;
   align-self: flex-start;
 }
-.addonPicker .types button,
-.editor .types button {
+.addonPicker .grid button {
   min-height: 76px;
   font-size: 13px;
   padding: 6px;
 }
-.types .jewel {
+.addonPicker .jewel {
   width: 40px;
 }
 .relink summary {

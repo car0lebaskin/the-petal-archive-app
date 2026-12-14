@@ -20,7 +20,7 @@ with sync_playwright() as pw:
  assert p.get_by_role("button",name="Bazaar",exact=True).count()==0
  tap('Set place','The Campus')
  p.get_by_label('Bazaar',exact=True).fill("Petal Fair")
- tap('Save details','Ring','Signet','Round','Plain','STG','P','Blue','Next','Continue','Japanese','Payment','Cash','89','Save sale · RM 89')
+ tap('Save details','Ring','Signet','Round','Plain','STG','P','Blue','Done','Japanese','Payment','Cash','89','Save sale · RM 89')
  p.locator('.repeat').first.tap()
  shot('undo')
  tap('Undo repeat')

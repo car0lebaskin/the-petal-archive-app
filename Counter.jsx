@@ -7,7 +7,7 @@ import {
   grouped,
   duplicate,
 } from "./pieces";
-import Extras, { AddTypes, Parent } from "./Extras";
+import Extras, { ItemTypes, Parent } from "./Extras";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ChevronRight,
@@ -36,7 +36,6 @@ import { useGestures } from "./gestures";
 import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
 import Reports, { inSession, Summary } from "./Reports";
-import { Jewel } from "./Motifs";
 const backgrounds = [
   "Chinese",
   "Malay",
@@ -160,10 +159,6 @@ function Design({ initial, items, history, save, cancel, swipe }) {
     [step, T] = useState(0),
     rail = useRef();
   const c = x.category;
-  const mainOptions = items.filter((m) => m.lineId !== x.lineId && !isExtra(m));
-  const children = items.filter((y) => y.parentId === x.lineId);
-  const linkStyle = mainOptions.length && !children.length && !initial.parentId;
-
   const fields = [
     ...(["Necklace", "Bracelet", "Chain"].includes(c)
       ? [
@@ -179,8 +174,7 @@ function Design({ initial, items, history, save, cancel, swipe }) {
           ]),
         ]
       : []),
-    ...(!(initial.parentId && c === "Pendant") &&
-    ["Earring", "Ring", "Bangle", "Charm", "Pendant", "Bracelet"].includes(c)
+    ...(["Earring", "Ring", "Bangle", "Charm", "Bracelet"].includes(c)
       ? [
           opt(
             "style",
@@ -190,14 +184,7 @@ function Design({ initial, items, history, save, cancel, swipe }) {
               Earring: ["Stud", "Hoop", "Hook", "Dangle"],
               Bangle: ["Curb", "Open link"],
               Bracelet: ["Slider", "Toggle", "Plain"],
-              Charm: [
-                ...(linkStyle ? ["Add-on"] : []),
-                "Letter",
-                "Floral",
-                "STG PDP",
-                "Plain",
-              ],
-              Pendant: linkStyle ? ["Add-on", "Standalone"] : ["Standalone"],
+              Charm: ["Letter", "Floral", "STG PDP", "Plain"],
             }[c],
           ),
         ]
@@ -226,7 +213,6 @@ function Design({ initial, items, history, save, cancel, swipe }) {
           opt("base", "Base", [...C.BASE_OPTIONS, "P", "C"]),
           opt("finish", "Flower / letter", []),
         ]),
-    ...(!initial.parentId ? [opt("extras", "Add-ons", [])] : []),
   ];
   const [k, title, values] = fields[step],
     last = step === fields.length - 1;
@@ -253,11 +239,6 @@ function Design({ initial, items, history, save, cancel, swipe }) {
   const next = () => (last ? save(x) : T(step + 1));
   function choose(v) {
     const y = { ...x, [k]: v };
-    if (k === "style" && linkStyle && v === "Add-on") {
-      y.addOn = true;
-      y.style = "";
-      y.parentId = mainOptions.at(-1).lineId;
-    }
     if (last && v) {
       save(y);
       return;
@@ -323,9 +304,7 @@ function Design({ initial, items, history, save, cancel, swipe }) {
             <strong>
               {key === "finish"
                 ? [x.colour, x.letter].filter(Boolean).join(" + ") || "—"
-                : key === "extras"
-                  ? children.length || "—"
-                  : x[key] || "—"}
+                : x[key] || "—"}
             </strong>
           </button>
         ))}
@@ -336,27 +315,6 @@ function Design({ initial, items, history, save, cancel, swipe }) {
             {finish ? letter : color}
             {finish ? color : letter}
           </>
-        ) : k === "extras" ? (
-          isExtra(x) ? (
-            <>
-              <h2>Linked item</h2>
-              <Parent x={x} items={items} />
-            </>
-          ) : (
-            <>
-              <h2>Add to this {c.toLowerCase()}</h2>
-              <p>
-                Choose an extra piece to price separately, or continue without
-                one.
-              </p>
-              {children.map((y) => (
-                <p key={y.lineId}>
-                  {y.category} · {describe(y)}
-                </p>
-              ))}
-              <AddTypes choose={(cat) => save(x, cat)} />
-            </>
-          )
         ) : (
           <Choices
             title={title}
@@ -383,15 +341,7 @@ function Design({ initial, items, history, save, cancel, swipe }) {
       </div>
       <div className="actions">
         <button className="dark" onClick={next}>
-          {last
-            ? initial.parentId
-              ? "Done"
-              : "Continue"
-            : k === "finish"
-              ? "Next"
-              : x[k]
-                ? "Next"
-                : "Skip " + title.toLowerCase()}{" "}
+          {last ? "Done" : x[k] ? "Next" : "Skip " + title.toLowerCase()}{" "}
           <ArrowRight />
         </button>
       </div>
@@ -704,17 +654,19 @@ export default function Counter() {
       on={(v) => patch({ [k]: v })}
     />
   );
-  function openItem(i, category) {
+  function openItem(i) {
     const a = items.slice();
     a[editor.index < 0 ? a.length : editor.index] = i;
     patch({ items: grouped(a) });
     const dest =
       editor.returnTo === "Total" || draft.payment ? "Total" : "Customer";
-    if (category) {
-      edit(newLine(category, i.lineId), -1, dest);
-      return;
-    }
     go(dest);
+    if (dest === "Total" && i.parentId)
+      requestAnimationFrame(() => {
+        document
+          .getElementById("piece-" + i.lineId)
+          ?.scrollIntoView({ block: "center" });
+      });
   }
   function removeLine(i) {
     const parent = items[i],
@@ -742,13 +694,19 @@ export default function Counter() {
     if (!left.length) back();
   }
   function reparent(x, id) {
+    if (!isExtra(x) || !items.some((m) => m.lineId === id && !isExtra(m)))
+      return;
     const changed = {
       ...x,
-      parentId: id || undefined,
-      addOn: !!id,
-      style: x.style === "Add-on" || x.style === "Standalone" ? "" : x.style,
+      parentId: id,
+      addOn: true,
     };
     patch({ items: grouped(items.map((y) => (y === x ? changed : y))) });
+    requestAnimationFrame(() =>
+      document
+        .getElementById("piece-" + x.lineId)
+        ?.scrollIntoView({ block: "center" }),
+    );
   }
   const saleStats = upsell(items);
   const valid = total > 0 && items.every(complete);
@@ -986,14 +944,7 @@ export default function Counter() {
                         </button>
                       )}
                     </div>
-                    <div className="grid">
-                      {C.MAIN_ITEMS.map((c, i) => (
-                        <button key={c} onClick={() => edit(newLine(c))}>
-                          <Jewel i={i} />
-                          {c}
-                        </button>
-                      ))}
-                    </div>
+                    <ItemTypes choose={(c) => edit(newLine(c))} />
                     {recent.length > 0 && (
                       <>
                         <h3 className="recent">
@@ -1127,6 +1078,7 @@ export default function Counter() {
                       <div
                         className={"line piece" + (isExtra(x) ? " linked" : "")}
                         key={x.lineId}
+                        id={"piece-" + x.lineId}
                       >
                         <div className="row">
                           <b>
@@ -1139,21 +1091,24 @@ export default function Counter() {
                             >
                               <Pencil />
                             </button>
-                            <button
-                              aria-label="Copy"
-                              onClick={() => {
-                                patch({ items: duplicate(items, x) });
-                                requestAnimationFrame(() =>
-                                  document
-                                    .querySelectorAll(".piece")
-                                    [items.length]?.scrollIntoView({
-                                      block: "center",
-                                    }),
-                                );
-                              }}
-                            >
-                              <Copy />
-                            </button>
+                            {!isExtra(x) && (
+                              <button
+                                title="Copy main item only"
+                                aria-label="Copy"
+                                onClick={() => {
+                                  patch({ items: duplicate(items, x) });
+                                  requestAnimationFrame(() =>
+                                    document
+                                      .querySelectorAll(".piece")
+                                      [items.length]?.scrollIntoView({
+                                        block: "center",
+                                      }),
+                                  );
+                                }}
+                              >
+                                <Copy />
+                              </button>
+                            )}
                             <button
                               aria-label="Remove"
                               onClick={() => removeLine(i)}
@@ -1250,7 +1205,7 @@ export default function Counter() {
                     )}
                     <button className="wide" onClick={back}>
                       <Plus />
-                      Add item
+                      Add separate item
                     </button>
                     <div className="actions">
                       <button

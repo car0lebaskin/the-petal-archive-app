@@ -17,9 +17,20 @@ with sync_playwright() as pw:
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),n
  def shot(s):
   p.wait_for_timeout(400);p.screenshot(path='/tmp/'+s+'.png')
- tap('Set place','The Campus','Save details','Necklace','Snake','Oval','Plain','STG','P','Blue','Next')
+ tap('Set place','The Campus','Save details','Necklace','Snake','Oval','Plain','STG','P','Blue')
+ assert 'Add-ons' not in p.locator('.rail').inner_text()
+ tap('Done','F','Malay','30s','Payment','Cash','95','Add-on')
  shot('types')
- tap('Pendant','Round','Plain','STU','MOP','Yellow','Done','F','Malay','30s','Payment','Cash','95','75')
+ assert len(p.locator('dialog[open] .grid button').all_text_contents())==9
+ tap('Pendant','Cancel item')
+ assert p.locator('.piece').count()==1
+ tap('Add separate item','Charm')
+ assert 'Add-on' not in p.locator('.editor').inner_text()
+ fields=p.locator('.rail small').all_text_contents()
+ tap('Cancel item','Resume sale · 1 item','Add-on','Charm')
+ assert fields==p.locator('.rail small').all_text_contents()
+ tap('Cancel item','Add-on')
+ tap('Pendant','Round','Plain','STU','MOP','Yellow','Done','75')
  shot('priced')
  p.reload()
  tap('Resume sale · 2 items','Save sale · RM 170')
@@ -49,12 +60,19 @@ with sync_playwright() as pw:
  tap('Sale','Manage sales')
  p.locator('.receipt summary').first.tap()
  tap('Edit sale','Copy')
- assert p.locator('.piece').count()==4
- assert p.locator('.parentLabel').last.inner_text().startswith('Add-on for 3.')
+ assert p.locator('.piece').count()==3
+ assert p.locator('.linked').count()==1
+ assert p.locator('.linked .extraFlag,.linked [aria-label="Copy"]').count()==0
+ assert p.locator('.extraFlag').count()==2
+ p.locator('.relink summary').tap()
+ p.locator('.relink select').select_option(index=1)
+ assert p.locator('.parentLabel').last.inner_text().startswith('Add-on for 2.')
+ p.locator('.relink summary').tap()
+ p.locator('.relink select').select_option(index=0)
  p.on('dialog',lambda d:d.accept())
- tap('Remove')
+ p.get_by_role('button',name='Remove',exact=True).last.tap()
  assert p.locator('.piece').count()==2
- tap('Add add-on','Charm','Letter','Round','Alphabet','STG','P','A','Done','30','Save changes · RM 200')
+ tap('Add-on','Charm','Letter','Round','Alphabet','STG','P','A','Done','30','Save changes · RM 200')
  p.get_by_text('Sale updated · RM 200').wait_for()
  assert 'RM 105' in p.locator('.upsell').inner_text()
  print('Passed')

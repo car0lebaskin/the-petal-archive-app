@@ -19,7 +19,7 @@ with sync_playwright() as pw:
   p.wait_for_timeout(400);p.screenshot(path='/tmp/'+s+'.png')
  p.on('dialog',lambda d:d.accept())
  def row():p.locator('.ledger details summary').filter(has_text='Ring').first.tap()
- tap('Ring','Signet','Round','Plain','STG','P','Blue','Next','Continue','Payment','Cash','89','Save sale · RM 89')
+ tap('Ring','Signet','Round','Plain','STG','P','Blue','Done','Payment','Cash','89','Save sale · RM 89')
  tap('Manage sales')
  row()
  shot('manage')

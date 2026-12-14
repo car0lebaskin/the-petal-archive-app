@@ -58,7 +58,7 @@ with sync_playwright() as pw:
  assert p.locator('.rail [aria-current]').inner_text().startswith('Shape')
  swipe(165)
  assert p.locator('.rail [aria-current]').inner_text().startswith('Chain')
- tap('Snake','Round','Plain','STG','P','Blue','Next','Continue')
+ tap('Snake','Round','Plain','STG','P','Blue','Done')
  shot('profile')
  swipe(-165)
  tap('Grab / QR','89')

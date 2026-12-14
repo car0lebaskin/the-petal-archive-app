@@ -30,7 +30,7 @@ with sync_playwright() as pw:
   tap(p,'Connect and sync')
   p.get_by_role('button',name='Family synced').wait_for()
  first=phone()
- tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Next','Continue','Payment','Cash','89','Save sale · RM 89')
+ tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Payment','Cash','89','Save sale · RM 89')
  join(first,'a'*32)
  first.wait_for_timeout(400)
  assert len(backend['log'])==1
