@@ -1,16 +1,29 @@
 {
+  "id": "/",
   "name": "The Petal Archive OS",
   "short_name": "TPA Tracker",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#163020",
-  "theme_color": "#163020",
+  "background_color": "#0a341e",
+  "theme_color": "#0a341e",
   "icons": [
     {
-      "src": "/icon.png",
+      "src": "/petal192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/petal512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/petal-mask.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
