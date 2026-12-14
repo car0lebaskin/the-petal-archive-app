@@ -29,170 +29,89 @@ export function Bloom() {
     </svg>
   );
 }
-export function Jewel({ i }) {
-  const id = React.useId().replaceAll(":", "");
-  const gold = "url(#g" + id + ")";
-  const flower = (x, y, s, color = "#b66c55") => (
+// One 64-unit grid. The small curved stem repeats the archive mark.
+function Sprig({ x, y, size = 1 }) {
+  return (
     <g
-      transform={"translate(" + x + " " + y + ") scale(" + s + ")"}
-      stroke="none"
-      fill={color}
+      transform={"translate(" + x + " " + y + ") scale(" + size + ")"}
+      strokeWidth="1.7"
     >
-      {[0, 60, 120, 180, 240, 300].map((a) => (
-        <ellipse
-          key={a}
-          cy="-4"
-          rx="2.45"
-          ry="3.85"
-          transform={"rotate(" + a + ")"}
-        />
-      ))}
-      <circle r="2.3" fill="#d3a347" />
+      <path d="M-2 9Q6 5 0 -2C-7 -9 1 -13 1 -3Q2 -10 7 -9Q8 -4 1 -2C-7 0 -10 -5 -8 -6Q-3 -7 0 -2M2 5Q-1 1 -6 4Q-3 8 2 5" />
     </g>
   );
-  const med = (x, y, r, c) => (
-    <g>
-      <circle cx={x} cy={y} r={r} fill="#fffdf1" strokeWidth="2.4" />
-      {flower(x, y, r / 10, c)}
-    </g>
-  );
+}
+export function Jewel({ i }) {
   return (
     <svg
-      viewBox="0 0 76 62"
+      viewBox="0 0 64 64"
+      fill="none"
       aria-hidden="true"
       className="jewel"
-      stroke={gold}
-      fill="none"
-      strokeWidth="2.6"
+      stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <defs>
-        <linearGradient id={"g" + id} x1="0" y1="0" x2="1" y2=".6">
-          <stop stopColor="#855224" />
-          <stop offset=".26" stopColor="#d4a05c" />
-          <stop offset=".51" stopColor="#9f692d" />
-          <stop offset=".7" stopColor="#e2be7a" />
-          <stop offset="1" stopColor="#91602e" />
-        </linearGradient>
-      </defs>
       {
         [
           <g>
+            <path d="M8 8C11 23 19 31 30 35M56 8C53 23 45 31 34 35" />
+            <ellipse cx="32" cy="34" rx="2.2" ry="3.3" />
+            <circle cx="32" cy="47" r="9.5" />
+            <Sprig x={32} y={47} size={0.68} />
+          </g>,
+          <g transform="rotate(-22 32 32)">
             <path
-              d="M10 6Q17 29 38 34Q57 30 66 6"
-              strokeWidth="2"
-              strokeDasharray="2 2.7"
+              d="M24 47C-5 40 5 16 32 16S70 40 40 47"
+              strokeDasharray="2 4.8"
+              strokeWidth="3.7"
             />
-            <ellipse cx="38" cy="34" rx="2.5" ry="4" />
-            {med(38, 46, 10, "#627f9d")}
+            <circle cx="32" cy="48" r="7.5" />
+            <Sprig x={32} y={48} size={0.52} />
           </g>,
-          <g transform="rotate(-24 38 31)">
-            {Array.from({ length: 18 }, (_, n) => {
-              const a = (n * Math.PI) / 9;
-              return (
-                <ellipse
-                  key={n}
-                  cx={38 + 28 * Math.cos(a)}
-                  cy={31 + 16 * Math.sin(a)}
-                  rx="4.8"
-                  ry="2.6"
-                  strokeWidth="1.8"
-                  transform={
-                    "rotate(" +
-                    (Math.atan2(16 * Math.cos(a), -28 * Math.sin(a)) * 180) /
-                      Math.PI +
-                    " " +
-                    (38 + 28 * Math.cos(a)) +
-                    " " +
-                    (31 + 16 * Math.sin(a)) +
-                    ")"
-                  }
-                />
-              );
-            })}
-            {med(32, 47, 8, "#ad6278")}
-          </g>,
-          <g transform="rotate(27 38 31)">
-            <ellipse cx="38" cy="34" rx="17" ry="21" strokeWidth="5" />
-            <path d="M21 32q-1 23 17 23" stroke="#efd399" strokeWidth="1" />
-            {med(38, 15, 11)}
+          <g transform="rotate(24 32 32)">
+            <path d="M23 19C4 29 12 56 32 56S60 29 41 19M24 24C11 32 17 51 32 51S53 32 40 24" />
+            <ellipse cx="32" cy="17" rx="10" ry="10.5" />
+            <Sprig x={32} y={17} size={0.76} />
           </g>,
           <g>
-            {[23, 51].map((x) => (
-              <g key={x}>
-                <ellipse cx={x} cy="19" rx="8" ry="12" />
-                <path d={"M" + x + " 31v5"} />
-                {med(x, 44, 10, "#7974a1")}
+            {[18, 46].map((x) => (
+              <g key={x} transform={"translate(" + x + " 0)"}>
+                <path d="M5 20C8 5 -8 6 -6 18Q-5 23 0 27V30M0 30C-32 62 32 62 0 30Z" />
+                <Sprig x={0} y={44} size={0.7} />
               </g>
             ))}
           </g>,
-          <g transform="rotate(-30 38 31)">
-            <ellipse cx="38" cy="31" rx="29" ry="16" strokeWidth="5" />
-            <ellipse
-              cx="38"
-              cy="31"
-              rx="29"
-              ry="16"
-              strokeWidth="1"
-              stroke="#efd399"
-            />
-            {[22, 39, 56].map((x) => (
-              <circle
-                key={x}
-                cx={x}
-                cy={x === 39 ? 47 : 44}
-                r="3.2"
-                fill="white"
-                strokeWidth="1.3"
-              />
-            ))}
+          <g transform="rotate(-26 32 32)">
+            <ellipse cx="32" cy="32" rx="27" ry="16" />
+            <path d="M6 28C10 46 54 46 58 28M27 38l-1 9M37 38l1 9" />
           </g>,
           <g>
-            <ellipse cx="38" cy="12" rx="6" ry="7" />
-            <path d="M38 21v-2" />
+            <ellipse cx="32" cy="11" rx="5" ry="6" />
+            <path d="M32 17v6" />
             {[0, 72, 144, 216, 288].map((a) => (
-              <ellipse
+              <path
                 key={a}
-                transform={"rotate(" + a + " 38 37)"}
-                cx="38"
-                cy="26"
-                rx="7"
-                ry="10"
-                fill="#efc5b4"
-                strokeWidth="1.6"
+                transform={"rotate(" + a + " 32 37)"}
+                d="M28 32C15 15 49 15 36 32"
               />
             ))}
-            <circle cx="38" cy="37" r="5" fill={gold} />
+            <circle cx="32" cy="37" r="6" />
           </g>,
           <g>
-            <ellipse cx="38" cy="10" rx="4" ry="6" />
-            <rect x="22" y="16" width="32" height="39" rx="11" fill="#fff9e6" />
-            <path
-              d="M34 48q11-11 4-17m1 10q1-6 9-7m-10 9q-3-6-10-6"
-              stroke="#76926b"
-              strokeWidth="1.5"
-            />
-            {flower(36, 29, 1, "#bd7181")}
+            <ellipse cx="32" cy="10" rx="4" ry="6" />
+            <rect x="16" y="16" width="32" height="40" rx="13" />
+            <Sprig x={32} y={36} size={1.45} />
           </g>,
-          <g transform="rotate(-38 38 31)">
-            {[10, 28, 46, 64].map((x, n) => (
-              <rect
-                key={x}
-                x={x - 11}
-                y={n % 2 ? 25 : 28}
-                width="22"
-                height={n % 2 ? 12 : 6}
-                rx="5"
-              />
+          <g transform="rotate(-41 32 32)">
+            {[13, 32, 51].map((x) => (
+              <rect key={x} x={x - 9} y="25" rx="7" height="14" width="18" />
             ))}
+            <path d="M17 32H28M36 32H47" />
           </g>,
           <g>
-            <circle cx="38" cy="31" r="25" fill="#f4e9cd" strokeWidth="1.6" />
-            <circle cx="38" cy="31" r="21" strokeWidth=".8" />
-            {flower(33, 26, 1.45, "#869c9a")}
-            {flower(47, 36, 1.1)}
-            {flower(31, 41, 0.65, "#caa05c")}
+            <circle cx="32" cy="32" r="23" />
+            <circle cx="32" cy="32" r="18.5" strokeWidth="1.15" />
+            <Sprig x={32} y={32} size={1.45} />
           </g>,
         ][i]
       }

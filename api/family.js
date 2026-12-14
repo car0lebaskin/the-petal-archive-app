@@ -32,7 +32,7 @@ export default async function handler(req, res) {
     }
     if (!response.ok)
       return res
-        .status(data.code === "PT403" ? 403 : 502)
+        .status(data.code === "PT403" ? 403 : data.code === "PT409" ? 409 : 502)
         .json({ error: "Request failed" });
     return res.status(200).json(data);
   } catch {

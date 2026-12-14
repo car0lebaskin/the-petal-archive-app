@@ -7,6 +7,7 @@ const necklace = {
   metal: "STG",
   colour: "Blue",
   extras: ["Letter A"],
+  extraPrices: ["30"],
   cents: 8900,
 };
 const bracelet = {

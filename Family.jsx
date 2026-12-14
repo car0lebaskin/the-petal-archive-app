@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, Loader2, X, RefreshCw, Copy } from "lucide-react";
-import { ledger, mergeRemote } from "./ledger";
+import { ledger, mergeRemote, stamp } from "./ledger";
 
 const endpoint = "/api/family";
 const storage = "tpa-family-v1";
@@ -17,6 +17,7 @@ async function request(body) {
       signal: controller.signal,
       cache: "no-store",
     });
+    if (r.status === 409) throw new Error("changed");
     if (!r.ok)
       throw new Error([401, 403].includes(r.status) ? "code" : "network");
     return await r.json();
@@ -64,8 +65,21 @@ async function connect(candidate) {
   }
   return secret;
 }
-const stamp = (r) => (r.voided ? "void" : "sold");
-export default function Family({ rows, reload }) {
+export async function changeDay(date, rows, closedAt) {
+  const code = localStorage.getItem(storage);
+  if (!code) return null;
+  const snapshot = Object.fromEntries(
+    rows
+      .filter((r) => r.date === date && !r.deleted)
+      .map((r) => [r.id, stamp(r)]),
+  );
+  const result = await call(code, 0, [
+    { dayAction: closedAt ? "reopen" : "close", date, closedAt, snapshot },
+  ]);
+  if (!result.days) throw new Error("update");
+  return result;
+}
+export default function Family({ rows, reload, acceptDays, wakeId }) {
   const [code, setCode] = useState(() => {
     try {
       return localStorage.getItem(storage) || "";
@@ -96,10 +110,17 @@ export default function Family({ rows, reload }) {
     setStatus("Syncing");
     try {
       // Pull first on every launch. A lost browser cache never resets a remote void.
+      let closed = {},
+        blocked = new Set();
       async function exchange(batch = []) {
         let result;
         do {
           result = await call(code, cursor.current, batch);
+          if (result.days) {
+            closed = result.days;
+            acceptDays(result);
+          }
+          for (const day of result.blocked || []) blocked.add(day);
           batch = [];
           await mergeRemote(result.records);
           for (const sale of result.records)
@@ -109,12 +130,21 @@ export default function Family({ rows, reload }) {
         } while (result.more);
       }
       await exchange();
-      const pending = (await ledger()).filter(
-        (r) => known.current.get(r.id) !== stamp(r),
-      );
+      const pending = (await ledger()).filter((r) => {
+        if (known.current.get(r.id) === stamp(r)) return false;
+        if (closed[r.date]) {
+          blocked.add(r.date);
+          return false;
+        }
+        return true;
+      });
       for (let i = 0; i < pending.length; i += 25)
         await exchange(pending.slice(i, i + 25));
-      setStatus("Family synced");
+      setStatus(
+        blocked.size
+          ? "Pending · reopen " + [...blocked].join(", ")
+          : "Family synced",
+      );
     } catch (e) {
       setStatus(
         e.message === "code"
@@ -145,10 +175,10 @@ export default function Family({ rows, reload }) {
       document.removeEventListener("visibilitychange", wake);
     };
   }, [code]);
-  const revision = rows.length + "-" + rows.filter((r) => r.voided).length;
+  const revision = rows.map((r) => r.id + stamp(r)).join();
   useEffect(() => {
     sync();
-  }, [code, revision]);
+  }, [code, revision, wakeId]);
   async function join(e) {
     e.preventDefault();
     const candidate = clean(input);

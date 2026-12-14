@@ -1,3 +1,4 @@
+import { pieces } from "./pieces";
 export const today = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kuala_Lumpur" });
 export const rm = (n) =>
@@ -32,11 +33,22 @@ const db = new Promise((resolve, reject) => {
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
 });
-export async function ledger(sale) {
+export async function ledger(sale, expected) {
   const conn = await db;
   return new Promise((resolve, reject) => {
     const tx = conn.transaction("sales", sale ? "readwrite" : "readonly");
     const store = tx.objectStore("sales");
+    if (sale && expected) {
+      const get = store.get(sale.id);
+      get.onsuccess = () => {
+        if (!get.result || stamp(get.result) !== stamp(expected))
+          return tx.abort();
+        store.put(sale);
+      };
+      tx.oncomplete = () => resolve(sale.id);
+      tx.onabort = () => reject(new Error("changed"));
+      return;
+    }
     const request = !sale
       ? store.getAll()
       : sale.voided
@@ -68,13 +80,15 @@ export function download(rows, json = false) {
     "Base",
     "Flower",
     "Letter",
-    "Included extras",
+    "Piece type",
+    "Attached to",
+    "Price status",
     "Final price RM",
   ];
   const data = json
     ? []
     : rows.flatMap((r) =>
-        r.items.map((i) => [
+        pieces(r.items).map((i) => [
           r.id,
           r.time,
           r.date,
@@ -95,8 +109,14 @@ export function download(rows, json = false) {
           i.base,
           i.colour,
           i.letter,
-          i.extras.join(" | "),
-          (i.cents / 100).toFixed(2),
+          i.addon ? "Add-on" : "Main",
+          i.parent || "",
+          i.unknown
+            ? "Unknown"
+            : i.unallocated
+              ? "Includes unpriced extras"
+              : "Recorded",
+          i.unknown ? "" : (i.cents / 100).toFixed(2),
         ]),
       );
   const csv = [header, ...data]
@@ -134,10 +154,36 @@ export async function mergeRemote(records) {
     for (const sale of records) {
       const get = store.get(sale.id);
       get.onsuccess = () => {
-        if (!get.result || (sale.voided && !get.result.voided)) store.put(sale);
+        if (newer(sale, get.result)) store.put(sale);
       };
     }
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
   });
+}
+
+export const stamp = (r) =>
+  r.deleted ? "deleted" : r.voided ? "void" : r.version || "sold";
+export function newer(a, b) {
+  if (!b) return true;
+  if (!!a.deleted !== !!b.deleted) return !!a.deleted;
+  if (!!a.voided !== !!b.voided) return !!a.voided;
+  return (a.version || "") > (b.version || "");
+}
+export function revise(original, patch) {
+  if (patch.deleted)
+    return {
+      id: original.id,
+      date: original.date,
+      time: original.time,
+      voided: true,
+      deleted: true,
+      items: [],
+      payment: "",
+    };
+  const ts = Math.max(
+    Date.now(),
+    Number(original.version?.split("-")[0] || 0) + 1,
+  );
+  return { ...original, ...patch, version: ts + "-" + crypto.randomUUID() };
 }

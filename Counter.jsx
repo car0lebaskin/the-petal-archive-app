@@ -1,3 +1,5 @@
+import { amounts, complete, upsell } from "./pieces";
+import Extras from "./Extras";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ChevronRight,
@@ -19,7 +21,9 @@ import {
   Banknote,
   RotateCcw,
 } from "lucide-react";
-import Family from "./Family";
+import Day, { label } from "./Day";
+import { stamp, revise } from "./ledger";
+import Family, { changeDay } from "./Family";
 import { useGestures } from "./gestures";
 import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
@@ -176,7 +180,13 @@ function Design({ initial, history, save, cancel, swipe }) {
   }, [step, add, fields.length, swipe]);
   const next = () => (last ? save(x) : T(step + 1));
   function choose(v) {
-    S({ ...x, [k]: v });
+    S({
+      ...x,
+      [k]: v,
+      ...(k === "style" && ["Charm", "Pendant"].includes(c)
+        ? { addOn: v === "Add-on" }
+        : {}),
+    });
     if (v) T(step + 1);
   }
   const finish = x.series === "Alphabet";
@@ -199,7 +209,8 @@ function Design({ initial, history, save, cancel, swipe }) {
     />
   );
   const extra = (v) => {
-    if (v) S({ ...x, extras: [...x.extras, v] });
+    if (v)
+      S({ ...x, extras: [...x.extras, v], extraPrices: [...amounts(x), ""] });
     A(false);
   };
   return (
@@ -256,15 +267,19 @@ function Design({ initial, history, save, cancel, swipe }) {
           </>
         ) : last ? (
           <>
-            <h2>Included add-ons</h2>
-            <p>For a separately priced piece, use “Add item” at checkout.</p>
+            <h2>Add-ons</h2>
+            <p>Tap once per extra piece. Set its price at checkout.</p>
             <div className="options">
               {x.extras.map((v, i) => (
                 <button
                   key={i}
                   aria-pressed="true"
                   onClick={() =>
-                    S({ ...x, extras: x.extras.filter((_, j) => i !== j) })
+                    S({
+                      ...x,
+                      extras: x.extras.filter((_, j) => i !== j),
+                      extraPrices: amounts(x).filter((_, j) => i !== j),
+                    })
                   }
                 >
                   {v}
@@ -273,7 +288,7 @@ function Design({ initial, history, save, cancel, swipe }) {
               ))}
             </div>
             <Choices
-              title="Charm type"
+              title="Add a piece"
               values={["Letter charm", "Floral charm", "STG PDP charm"]}
               on={(v) => (v === "Letter charm" ? A(!add) : extra(v))}
               custom
@@ -319,13 +334,13 @@ function Design({ initial, history, save, cancel, swipe }) {
     </div>
   );
 }
-function Session({ session, save, back, places }) {
+function Session({ session, save, back, places, fixed }) {
   const [custom, show] = useState(false);
   const [place, type] = useState("");
   const chosen = custom ? place.trim() : session.location;
   const [s, set] = useState({
     ...session,
-    date: session.manualDay === today() ? session.date : today(),
+    date: session.date || today(),
   });
   return (
     <>
@@ -385,11 +400,15 @@ function Session({ session, save, back, places }) {
           {["Bazaar", "Organiser", "Sale date"][i]}
           <input
             type={i === 2 ? "date" : "text"}
+            disabled={i === 2 && fixed}
             value={s[k] || ""}
             onChange={(e) => set({ ...s, [k]: e.target.value })}
           />
         </label>
       ))}
+      {fixed && (
+        <small>Close the current day to change the trading date.</small>
+      )}
       <div className="actions">
         <button
           className="dark wide"
@@ -418,23 +437,92 @@ export default function Counter() {
   });
   const [page, P] = useState("Sale"),
     [editor, E] = useState(null),
-    [rows, R] = useState([]),
+    [allRows, R] = useState([]),
+    [ready, Ready] = useState(false),
+    [selectedDay, selectDay] = useState(""),
+    [wakeId, wakeSync] = useState(0),
+    [dayState, setDays] = useState(() =>
+      read("tpa-days", { days: {}, dayRev: -1 }),
+    ),
+    [trading, Trade] = useState(() => read("tpa-trading", null)),
     [busy, B] = useState(false),
     [message, M] = useState(""),
     [error, fail] = useState("");
+  const rows = allRows.filter((r) => !r.deleted);
+  const days = dayState.days;
   const lock = useRef(false);
+  function acceptDays({ days, dayRev }) {
+    setDays((prev) => {
+      if (dayRev >= 0 && dayRev < prev.dayRev) return prev;
+      const state = { days, dayRev };
+      if (JSON.stringify(prev) === JSON.stringify(state)) return prev;
+      write("tpa-days", state);
+      return state;
+    });
+  }
+  function pin(d) {
+    write("tpa-trading", d);
+    Trade(d);
+  }
+  function day(d) {
+    selectDay(d);
+    go("Day");
+  }
+  async function change(d, records, closedAt) {
+    try {
+      const result = await changeDay(d, records, closedAt);
+      if (result) acceptDays(result);
+      else {
+        const next = { ...days };
+        if (closedAt) delete next[d];
+        else next[d] = new Date().toISOString();
+        acceptDays({ days: next, dayRev: -1 });
+      }
+      if (!trading) pin(date);
+    } finally {
+      wakeSync((x) => x + 1);
+    }
+  }
+  function start(d) {
+    pin(d);
+    const v = { ...session, date: d, manualDay: today() };
+    write("tpa-session", v);
+    S(v);
+    go("Sale");
+  }
+  function resetDraft() {
+    const fresh = blank();
+    set(fresh);
+    write("tpa-draft", fresh);
+    fail("");
+  }
+  function correct(r) {
+    if (
+      draft.items.length &&
+      !confirm("Discard the unfinished basket and edit this sale?")
+    )
+      return;
+    const correction = { ...r, editing: stamp(r) };
+    write("tpa-draft", correction);
+    set(correction);
+    go("Total");
+  }
   const reload = () =>
     ledger()
       .then((a) => {
+        Ready(true);
         R(a.sort((a, b) => b.time.localeCompare(a.time)));
         set((d) => {
-          if (!a.some((r) => r.id === d.id)) return d;
+          if (d.editing || !a.some((r) => r.id === d.id)) return d;
           const fresh = blank();
           write("tpa-draft", fresh);
           return fresh;
         });
       })
-      .catch(() => fail("Storage unavailable. Check browser permissions."));
+      .catch(() => {
+        Ready(true);
+        fail("Storage unavailable. Check browser permissions.");
+      });
   useEffect(() => {
     reload();
     window.addEventListener("focus", reload);
@@ -471,7 +559,9 @@ export default function Counter() {
           (y) =>
             x.category === y.category &&
             describe(y) === describe(x) &&
-            x.cents === y.cents,
+            x.cents === y.cents &&
+            JSON.stringify(amounts(x)) === JSON.stringify(amounts(y)) &&
+            x.addOn === y.addOn,
         ) === i,
     )
     .slice(0, 6);
@@ -479,28 +569,56 @@ export default function Counter() {
     E({ item, index });
     go("Edit");
   };
-  const date = session.manualDay === today() ? session.date : today();
+  const date =
+    trading || (session.manualDay === today() ? session.date : today());
+  const closed = !!days[date],
+    editing = !!draft.editing;
+  const fixed =
+    closed || allRows.some((r) => r.date === date) || !!items.length;
+  useEffect(() => {
+    if (ready && !trading && fixed) pin(date);
+  }, [date, ready, fixed, trading]);
+  const lockedDate = editing ? draft.date : date;
   async function finish() {
     if (lock.current || !items.length || !draft.payment) return;
     lock.current = true;
     B(true);
     try {
-      const sale = {
-        ...session,
-        ...draft,
-        date,
-        time: new Date().toISOString(),
-      };
-      await ledger(sale);
-      R((a) => [sale, ...a]);
+      if (days[lockedDate]) {
+        fail("Day closed. Reopen it before saving.");
+        return;
+      }
+      if (editing) {
+        const original = rows.find((r) => r.id === draft.id);
+        if (!original || stamp(original) !== draft.editing)
+          throw new Error("changed");
+        const { editing: marker, ...fields } = draft;
+        await ledger(revise(original, fields), original);
+        await reload();
+      } else {
+        const sale = {
+          ...session,
+          ...draft,
+          date,
+          time: new Date().toISOString(),
+        };
+        await ledger(sale);
+        if (!trading) pin(date);
+        R((a) => [sale, ...a.filter((r) => r.id !== sale.id)]);
+      }
+      fail("");
       const next = blank();
       set(next);
       write("tpa-draft", next);
-      go("Sale");
-      M("Saved on this phone · " + rm(total));
+      go(editing ? "Insights" : "Sale");
+      M((editing ? "Sale updated · " : "Saved on this phone · ") + rm(total));
       navigator.storage?.persist?.().catch(() => {});
-    } catch {
-      fail("Could not confirm save. Check Sales before retrying.");
+    } catch (e) {
+      fail(
+        e.message === "changed"
+          ? "This sale changed. Cancel the edit and open the latest sale."
+          : "Could not confirm save. Check Sales before retrying.",
+      );
     } finally {
       lock.current = false;
       B(false);
@@ -525,7 +643,8 @@ export default function Counter() {
     patch({ items: a });
     go(draft.payment ? "Total" : "Customer");
   };
-  const valid = items.length && items.every((x) => x.cents > 0);
+  const saleStats = upsell(items);
+  const valid = items.length && items.every(complete);
   const stage = ["Sale", "Edit", "Customer", "Total"].indexOf(page);
   const next = () => go("Total");
   const add = (x) => {
@@ -533,7 +652,7 @@ export default function Counter() {
     go(draft.payment ? "Total" : "Customer");
   };
   const showHome = page === "Sale";
-  const focused = stage > 0 || page === "Session";
+  const focused = stage > 0 || page === "Session" || page === "Day";
   const swipe = useRef(null);
   useGestures((direction) => {
     if (
@@ -580,7 +699,8 @@ export default function Counter() {
             key={name}
             aria-pressed={
               name === page ||
-              (name === "Insights" && page === "InsightsSession") ||
+              (name === "Insights" &&
+                (page === "InsightsSession" || page === "Ledger")) ||
               (stage > 0 && name === "Sale")
             }
             onClick={() => go(name)}
@@ -599,7 +719,58 @@ export default function Counter() {
             {message}
           </p>
         )}
-        {stage >= 0 && (
+        {page === "Day" && (
+          <Day
+            date={selectedDay}
+            active={date}
+            days={days}
+            rows={rows}
+            close={back}
+            change={change}
+            start={start}
+            select={selectDay}
+            drafting={items.length > 0}
+          />
+        )}
+        {editing && stage >= 0 && (
+          <div className="row correction">
+            <b>Editing · {label(draft.date)}</b>
+            <button
+              onClick={() => {
+                resetDraft();
+                go("Insights");
+              }}
+            >
+              Cancel edit
+            </button>
+          </div>
+        )}
+        {!editing && showHome && closed && (
+          <div className="narrow">
+            <Day
+              key={date}
+              date={date}
+              active={date}
+              days={days}
+              rows={rows}
+              close={() => go("Insights")}
+              change={change}
+              start={start}
+              select={day}
+              drafting={items.length > 0}
+            />
+            {items.length > 0 && (
+              <button
+                onClick={() => {
+                  if (confirm("Discard this unfinished basket?")) resetDraft();
+                }}
+              >
+                Discard basket
+              </button>
+            )}
+          </div>
+        )}
+        {ready && stage >= 0 && !(closed && showHome && !editing) && (
           <div className={"workspace " + (showHome ? "" : "working")}>
             <aside>
               <Summary
@@ -616,6 +787,20 @@ export default function Counter() {
                 )}
                 open={() => go("InsightsSession")}
               />
+              {showHome && !editing && (
+                <>
+                  <div className="daily">
+                    <button onClick={() => go("Ledger")}>Manage sales</button>
+                    <button onClick={() => day(date)}>Close day</button>
+                  </div>
+                  {date !== today() && (
+                    <p role="status">
+                      Trading date · {label(date)}. Close it before starting
+                      another day.
+                    </p>
+                  )}
+                </>
+              )}
               {showHome && items.length > 0 && (
                 <button
                   className="dark wide draft"
@@ -759,7 +944,7 @@ export default function Counter() {
                 {page === "Total" && (
                   <div className="panel">
                     <div className="row">
-                      <h1>Checkout</h1>
+                      <h1>{editing ? "Edit sale" : "Checkout"}</h1>
                       <button className="quiet" onClick={() => go("Customer")}>
                         <Pencil />
                         Customer
@@ -770,6 +955,27 @@ export default function Counter() {
                         .filter(Boolean)
                         .join(" / ") || "Profile skipped"}
                     </small>
+                    {editing && (
+                      <details className="editPlace">
+                        <summary>
+                          Sale details · {draft.location || "Set place"}
+                        </summary>
+                        {["location", "eventName", "organiser"].map(
+                          (key, i) => (
+                            <label key={key}>
+                              {["Place", "Bazaar", "Organiser"][i]}
+                              <input
+                                maxLength="60"
+                                value={draft[key] || ""}
+                                onChange={(e) =>
+                                  patch({ [key]: e.target.value })
+                                }
+                              />
+                            </label>
+                          ),
+                        )}
+                      </details>
+                    )}
                     <div
                       className="payment"
                       role="group"
@@ -820,6 +1026,7 @@ export default function Counter() {
                             </button>
                             <button
                               aria-label="Remove"
+                              disabled={editing && items.length === 1}
                               onClick={() => {
                                 if (items.length === 1) {
                                   const fresh = blank();
@@ -837,6 +1044,9 @@ export default function Counter() {
                           </div>
                         </div>
                         <small>{describe(x)}</small>
+                        {x.extras.length > 0 && (
+                          <h3>Final price including add-ons</h3>
+                        )}
                         <label className="money">
                           RM
                           <input
@@ -885,8 +1095,20 @@ export default function Counter() {
                             </button>
                           ))}
                         </div>
+                        <Extras x={x} update={(p) => update(i, p)} />
                       </div>
                     ))}
+                    {saleStats.count > 0 && (
+                      <p className="saleNote">
+                        {saleStats.units}{" "}
+                        {saleStats.units === 1 ? "piece" : "pieces"} ·{" "}
+                        {saleStats.count} add-on
+                        {saleStats.count === 1 ? "" : "s"} ·{" "}
+                        {saleStats.unpriced
+                          ? "Check pricing"
+                          : rm(saleStats.revenue) + " upsell"}
+                      </p>
+                    )}
                     <button className="wide" onClick={back}>
                       <Plus />
                       Add item
@@ -894,10 +1116,15 @@ export default function Counter() {
                     <div className="actions">
                       <button
                         className="dark"
-                        disabled={!draft.payment || !valid || busy}
+                        disabled={
+                          !draft.payment || !valid || busy || !!days[lockedDate]
+                        }
                         onClick={finish}
                       >
-                        {busy ? "Saving…" : "Save sale · " + rm(total)}
+                        {busy
+                          ? "Saving…"
+                          : (editing ? "Save changes · " : "Save sale · ") +
+                            rm(total)}
                         <Check />
                       </button>
                     </div>
@@ -911,9 +1138,15 @@ export default function Counter() {
           <div className="narrow panel bazaar">
             <Session
               places={places}
-              session={session}
+              session={{ ...session, date }}
+              fixed={fixed || !!trading}
               back={back}
               save={(s) => {
+                if (s.date !== date && days[s.date]) {
+                  alert("Reopen that day first.");
+                  return;
+                }
+                if (fixed || trading) pin(s.date);
                 const v = { ...s, manualDay: today() };
                 write("tpa-session", v);
                 write(
@@ -946,11 +1179,12 @@ export default function Counter() {
             ))}
           </div>
         )}
-        {page.startsWith("Insights") && (
+        {(page.startsWith("Insights") || page === "Ledger") && (
           <Reports
             key={page}
             initialScope={page === "InsightsSession" ? "Session" : "All sales"}
-            {...{ rows, session, date, reload }}
+            manage={page === "Ledger"}
+            {...{ rows, session, date, reload, days, day, correct }}
           />
         )}
         <div
@@ -958,7 +1192,12 @@ export default function Counter() {
             "foot" + (page.startsWith("Insights") ? " onInsights" : "")
           }
         >
-          <Family rows={rows} reload={reload} />
+          <Family
+            rows={allRows}
+            reload={reload}
+            acceptDays={acceptDays}
+            wakeId={wakeId}
+          />
         </div>
       </main>
     </>

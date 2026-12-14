@@ -1,3 +1,4 @@
+import { pieces, upsell, split } from "./pieces";
 import { sample } from "./sample";
 import React, { useState } from "react";
 import {
@@ -9,7 +10,7 @@ import {
   BookOpen,
   Search,
 } from "lucide-react";
-import { rm, sum, describe, download, ledger, read } from "./ledger";
+import { rm, sum, describe, download, ledger, read, revise } from "./ledger";
 import { Bloom } from "./Motifs";
 export const inSession = (r, s, date) =>
   r.date === date &&
@@ -67,7 +68,7 @@ export function Summary({ rows, title, subtitle, open }) {
         <div className="stats">
           {[
             ["Sales", rows.length],
-            ["Pieces", items.length],
+            ["Pieces", pieces(items).length],
             ["Avg. sale", rm(Math.round(total / (rows.length || 1)))],
           ].map(([label, n]) => (
             <div key={label}>
@@ -94,7 +95,7 @@ function Bars({ data, total, format = String }) {
             </b>
           </div>
           <div>
-            <i style={{ width: (n / total) * 100 + "%" }} />
+            <i style={{ width: (n / (total || 1)) * 100 + "%" }} />
           </div>
         </div>
       ))}
@@ -152,15 +153,15 @@ const product = {
   Base: "base",
   Flower: "colour",
   Letter: "letter",
-  "Included add-ons": "extras",
+  "Add-ons": "extras",
 };
 function Charts({ sales }) {
   const [field, F] = useState("Category"),
     [rev, V] = useState(false),
     [segment, G] = useState("age");
-  const items = sales.flatMap((s) => s.items),
+  const items = pieces(sales.flatMap((s) => s.items)),
     total = sum(items),
-    multi = sales.filter((s) => s.items.length > 1).length;
+    multi = sales.filter((s) => pieces(s.items).length > 1).length;
   const payments = tally(
     sales,
     (x) => x.payment,
@@ -173,12 +174,12 @@ function Charts({ sales }) {
     field === "Combination"
       ? [i.category, describe(i)].filter(Boolean).join(" · ")
       : i[product[field]];
-  const extras = field === "Included add-ons",
-    values = extras ? items.flatMap((x) => x.extras) : items;
+  const extras = field === "Add-ons",
+    values = extras ? items.filter((x) => x.addon) : items;
   const ranking = tally(
     values,
-    extras ? (x) => x : get,
-    rev && !extras ? (i) => i.cents : () => 1,
+    extras ? (x) => x.category : get,
+    rev ? (i) => i.cents : () => 1,
   );
   const groups = tally(
     sales,
@@ -193,9 +194,9 @@ function Charts({ sales }) {
     focus = time !== null && time >= start && time <= end ? time : peak;
   const period = sales.filter((x) => hour(x) === focus);
   const pairs = tally(
-    sales.filter((s) => s.items.length > 1),
+    sales.filter((s) => pieces(s.items).length > 1),
     (s) =>
-      s.items
+      pieces(s.items)
         .map((x) => x.category)
         .sort()
         .join(" + "),
@@ -209,6 +210,7 @@ function Charts({ sales }) {
   return (
     <div className="charts">
       <Summary rows={sales} title="Total revenue" subtitle="Sales overview" />
+      <Upsell sales={sales} />
       <article className="note">
         <h2>
           <Lightbulb />
@@ -227,7 +229,7 @@ function Charts({ sales }) {
         )}
         <p>
           <b>
-            {multi} of {sales.length} sales
+            {multi} of {sales.length} {sales.length === 1 ? "sale" : "sales"}
           </b>{" "}
           included multiple pieces ({pct(multi, sales.length)}).{" "}
           {pairs[0]?.[1] >= 2
@@ -252,7 +254,7 @@ function Charts({ sales }) {
             ))}
           </select>
         </div>
-        {!extras && (
+        {
           <div className="switch">
             {["Pieces", "Revenue"].map((x, i) => (
               <button key={x} aria-pressed={rev === !!i} onClick={() => V(!!i)}>
@@ -260,16 +262,18 @@ function Charts({ sales }) {
               </button>
             ))}
           </div>
-        )}
+        }
         <Bars
           key={field}
           data={ranking}
-          total={extras ? values.length : rev ? total : items.length}
-          format={rev && !extras ? rm : String}
+          total={rev ? sum(values) : values.length}
+          format={rev ? rm : String}
         />
         <small>
           {extras
-            ? "Share of included add-ons"
+            ? rev
+              ? "Share of recorded add-on revenue"
+              : "Share of add-on pieces"
             : rev
               ? "Share of revenue"
               : "Share of all pieces"}
@@ -380,10 +384,10 @@ function Paper({ rows }) {
             {rows
               .filter((r) => !r.voided)
               .flatMap((r) =>
-                r.items.map((x, i) => (
+                pieces(r.items).map((x, i, all) => (
                   <tr key={r.id + "-" + i}>
                     {[
-                      x.category,
+                      (x.addon ? "＋ " : "") + x.category,
                       x.chain,
                       x.style,
                       x.shape,
@@ -395,8 +399,8 @@ function Paper({ rows }) {
                         .join(" + "),
                       [r.gender, r.race, r.age].filter(Boolean).join(" / "),
                       r.payment,
-                      (x.cents / 100).toFixed(2),
-                      i === r.items.length - 1
+                      x.unknown ? "Unknown" : (x.cents / 100).toFixed(2),
+                      i === all.length - 1
                         ? (sum(r.items) / 100).toFixed(2)
                         : "",
                     ].map((v, j) => (
@@ -414,7 +418,17 @@ function Paper({ rows }) {
     </details>
   );
 }
-export default function Reports({ rows, session, date, reload, initialScope }) {
+export default function Reports({
+  rows,
+  session,
+  date,
+  reload,
+  initialScope,
+  days,
+  day,
+  correct,
+  manage,
+}) {
   const [demo, D] = useState(false);
   const [scope, S] = useState(initialScope),
     [place, P] = useState(""),
@@ -423,6 +437,29 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
     [to, T] = useState(""),
     [limit, L] = useState(15),
     [search, Q] = useState("");
+  async function remove(r, del) {
+    if (
+      !confirm(
+        (del
+          ? "Delete this sale from the ledger and exports?"
+          : "Void this sale and keep it in the ledger?") +
+          " " +
+          r.date +
+          " · " +
+          rm(sum(r.items)),
+      )
+    )
+      return;
+    try {
+      await ledger(revise(r, { voided: true, deleted: del }), r);
+      await reload();
+    } catch {
+      await reload();
+      alert(
+        "Sale changed or unavailable. Review the ledger before trying again.",
+      );
+    }
+  }
   const pending = read("petal_archive_pending_queue_v1", []);
   const filtered = rows.filter((r) =>
     scope === "Session"
@@ -433,17 +470,20 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
         (!to || r.date <= to),
   );
   const sales = filtered.filter((r) => !r.voided);
-  const shown = filtered.filter((r) =>
-    [
-      r.location,
-      r.eventName,
-      r.payment,
-      r.date,
-      ...r.items.flatMap((x) => [x.category, describe(x)]),
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase()),
+  const [onlyAdd, only] = useState(false);
+  const shown = filtered.filter(
+    (r) =>
+      (!onlyAdd || upsell(r.items).count > 0) &&
+      [
+        r.location,
+        r.eventName,
+        r.payment,
+        r.date,
+        ...r.items.flatMap((x) => [x.category, describe(x)]),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase()),
   );
   if (demo)
     return (
@@ -469,7 +509,7 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
   return (
     <div className="enter">
       <div className="row">
-        <h1>Insights</h1>
+        <h1>{manage ? "Manage sales" : "Insights"}</h1>
         <button disabled={!filtered.length} onClick={() => download(filtered)}>
           <Download />
           Export CSV
@@ -542,36 +582,46 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
           </details>
         )}
       </div>
-      {sales.length ? (
-        <Charts sales={sales} />
-      ) : (
-        <article className="empty">
-          <BarChart3 />
-          <h2>No completed sales</h2>
-          <p>
-            {rows.length
-              ? "Check the date, place and bazaar filters."
-              : "Your first sale will show the product mix, payment split, busiest hours and customer profiles here."}
-          </p>
-          <button
-            className="dark"
-            onClick={() => {
-              D(true);
-              window.scrollTo(0, 0);
-            }}
-          >
-            Explore sample insights
-          </button>
-        </article>
-      )}
+      {!manage &&
+        (sales.length ? (
+          <Charts sales={sales} />
+        ) : (
+          <article className="empty">
+            <BarChart3 />
+            <h2>No completed sales</h2>
+            <p>
+              {rows.length
+                ? "Check the date, place and bazaar filters."
+                : "Your first sale will show the product mix, payment split, busiest hours and customer profiles here."}
+            </p>
+            <button
+              className="dark"
+              onClick={() => {
+                D(true);
+                window.scrollTo(0, 0);
+              }}
+            >
+              Explore sample insights
+            </button>
+          </article>
+        ))}
       <article className="ledger">
         <div className="row">
           <h2>
             <BookOpen />
             Ledger
           </h2>
-          <small>{filtered.length} records</small>
+          <button className="quiet" onClick={() => day(date)}>
+            Day close
+          </button>
         </div>
+        <button
+          className="onlyAdd"
+          aria-pressed={onlyAdd}
+          onClick={() => only(!onlyAdd)}
+        >
+          With add-ons
+        </button>
         <label className="search">
           <Search />
           <input
@@ -580,14 +630,26 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
             onChange={(e) => Q(e.target.value)}
           />
         </label>
+        {!shown.length && <p>No matching sales</p>}
         {shown.length > 0 && <Paper rows={shown} />}
         {shown.slice(0, limit).map((r) => (
-          <details key={r.id}>
+          <details key={r.id} className="receipt">
             <summary>
               <span>
                 {r.items.map((i) => i.category).join(" + ")}
+                {upsell(r.items).count > 0 && (
+                  <small className="extraCount">
+                    {upsell(r.items).count} add-on
+                    {upsell(r.items).count === 1 ? "" : "s"}
+                  </small>
+                )}
                 <small>
-                  {r.date} · {r.location} · {r.payment}
+                  {r.date} ·{" "}
+                  {new Date(r.time).toLocaleTimeString("en-GB", {
+                    timeZone: "Asia/Kuala_Lumpur",
+                    timeStyle: "short",
+                  })}{" "}
+                  · {r.location} · {r.payment}
                 </small>
               </span>
               <b>{r.voided ? "Void" : rm(sum(r.items))}</b>
@@ -598,28 +660,19 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            {r.items.map((x, i) => (
-              <p key={i} className="row">
-                <span>
-                  {x.category} · {describe(x)}
-                </span>
-                <b>{rm(x.cents)}</b>
-              </p>
-            ))}
-            {!r.voided && (
-              <button
-                onClick={async () => {
-                  if (confirm("Void this sale and exclude it from insights?"))
-                    try {
-                      await ledger({ ...r, voided: true });
-                      reload();
-                    } catch {
-                      alert("Void failed");
-                    }
-                }}
-              >
-                Void sale
-              </button>
+            <Receipt items={r.items} />
+            {days[r.date] ? (
+              <button onClick={() => day(r.date)}>Closed · Review day</button>
+            ) : (
+              <div className="manage">
+                {!r.voided && (
+                  <>
+                    <button onClick={() => correct(r)}>Edit sale</button>
+                    <button onClick={() => remove(r, false)}>Void sale</button>
+                  </>
+                )}
+                <button onClick={() => remove(r, true)}>Delete sale</button>
+              </div>
             )}
           </details>
         ))}
@@ -637,5 +690,105 @@ export default function Reports({ rows, session, date, reload, initialScope }) {
         )}
       </article>
     </div>
+  );
+}
+
+function Receipt({ items }) {
+  const u = upsell(items);
+  return (
+    <div className="bill">
+      {items.map((x, i) => (
+        <div key={i}>
+          {split(x).map((part, j) => (
+            <div key={j} className={"billRow " + (j ? "attached" : "")}>
+              <span>
+                {part.addon ? "＋ " : ""}
+                {part.category}
+                {!j && <small>{describe(part)}</small>}
+                {part.unallocated && <small>Includes unpriced extras</small>}
+              </span>
+              <b>
+                {part.unknown
+                  ? "Unknown"
+                  : part.addon && !part.cents
+                    ? "Free"
+                    : rm(part.cents)}
+              </b>
+            </div>
+          ))}
+        </div>
+      ))}
+      {u.count > 0 && (
+        <div className="billRow billSum">
+          <span>
+            {u.units} {u.units === 1 ? "piece" : "pieces"} · {u.count} add-on
+            {u.count === 1 ? "" : "s"}
+            {u.unpriced > 0 && <small>{u.unpriced} unpriced</small>}
+          </span>
+          <b>
+            {u.unpriced === u.count ? "Unknown" : rm(u.revenue)}
+            <small>Upsell</small>
+          </b>
+        </div>
+      )}
+    </div>
+  );
+}
+function Upsell({ sales }) {
+  const u = upsell(sales.flatMap((s) => s.items));
+  const withExtra = sales.filter((s) => upsell(s.items).count > 0).length;
+
+  const unknown = u.count > 0 && u.unpriced === u.count;
+  const byType = tally(u.addons, (x) => x.category);
+  return (
+    <article className="upsell">
+      <h2>Add-ons & upselling</h2>
+      <div className="upMetrics">
+        {[
+          [u.count, "Add-on pieces"],
+          [unknown ? "Unknown" : rm(u.revenue), "Recorded upsell"],
+          [(u.count / sales.length).toFixed(2), "Add-ons per sale"],
+          [
+            unknown ? "Unknown" : rm(Math.round(u.revenue / sales.length)),
+            "Upsell per sale",
+          ],
+        ].map(([value, label]) => (
+          <div key={label}>
+            <b>{value}</b>
+            <small>{label}</small>
+          </div>
+        ))}
+      </div>
+      <div className="row">
+        <span>Sales with add-ons</span>
+        <b>
+          {withExtra} / {sales.length} · {pct(withExtra, sales.length)}
+        </b>
+      </div>
+      <div className="attachTrack">
+        <i style={{ width: pct(withExtra, sales.length) }} />
+      </div>
+      <p>
+        {u.paid} paid · {u.free} free · {u.unpriced} unpriced
+      </p>
+      {u.unpriced > 0 && (
+        <small>
+          {u.unpriced} add-on{u.unpriced === 1 ? " has" : "s have"} no recorded
+          price. Revenue stays with the main piece until you edit the sale.
+        </small>
+      )}
+      {u.count > 0 && (
+        <details>
+          <summary>
+            Top add-ons <ChevronDown />
+          </summary>
+          <Bars data={byType} total={u.count} />
+        </details>
+      )}
+      <small>
+        One sale represents one customer visit. Averages include visits without
+        add-ons.
+      </small>
+    </article>
   );
 }
