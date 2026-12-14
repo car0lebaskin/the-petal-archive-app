@@ -16,6 +16,7 @@ export const MAIN_ITEMS = [
   "Charm",
   "Pendant",
   "Chain",
+  "Coaster",
 ];
 export const CHAIN_TYPES = [
   "Cable",

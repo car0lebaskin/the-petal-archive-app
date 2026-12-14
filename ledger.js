@@ -8,9 +8,9 @@ export const describe = (x) =>
   [
     x.chain,
     x.style,
-    x.metal,
     x.shape,
     x.series,
+    x.metal,
     x.base,
     x.colour,
     x.letter && "Letter " + x.letter,

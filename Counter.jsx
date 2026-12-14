@@ -1,256 +1,296 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
-  Plus,
-  ArrowRight,
-  ChevronLeft,
   ChevronRight,
+  ChevronLeft,
+  ArrowRight,
   ShoppingBag,
   BarChart3,
   BookOpen,
   MapPin,
   Check,
   Copy,
-  Pencil,
   Trash2,
+  Plus,
+  Pencil,
   Smartphone,
+  X,
+  ArrowUpRight,
   Clock3,
+  RotateCcw,
 } from "lucide-react";
 import * as C from "./catalogue";
-import { read, ledger, today, rm, sum, describe, download } from "./ledger";
-import Reports from "./Reports";
-
-const paths = [
-  "M3 3c0 17 18 17 18 0M12 14l3 3-3 4-3-4z",
-  "M5 6a9 9 0 1 0 14 0M5 6l3-3 3 3-3 3zM13 6l3-3 3 3-3 3zM11 6h2",
-  "M10 8a7 7 0 1 0 4 0M8 5l2-3h4l2 3-4 4z",
-  "M6 9V4a2 2 0 0 1 4 0M6 9q-7 11 0 11t0-11M17 9V4a2 2 0 0 1 4 0M17 9q-7 11 0 11t0-11",
-  "M3 12a9 7 0 1 0 18 0 9 7 0 1 0-18 0M3 12v3a9 7 0 0 0 18 0v-3",
-  "M12 7C6 1 1 12 7 12c-6 3 1 11 5 5 4 6 11-2 5-5 6 0 1-11-5-5zM12 7a2 2 0 1 0-.1 0",
-  "M12 7a2.5 2.5 0 1 0-.1 0M12 7l7 6-7 8-7-8z",
-  "M9 14l6-6M10 8l4-4a4 4 0 0 1 6 6l-4 4M14 16l-4 4a4 4 0 0 1-6-6l4-4",
-];
-const unique = (a) => [...new Set(a.filter(Boolean))];
-const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+import { read, ledger, today, rm, sum, describe } from "./ledger";
+import Reports, { inSession, Summary } from "./Reports";
+import { Jewel } from "./Motifs";
 const blank = () => ({ items: [], id: crypto.randomUUID() });
-function Choices({ title, values, value, on, custom = false, swatch = false }) {
+const unique = (a) => [...new Set(a.filter((x) => x && x !== "Others"))];
+const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const opt = (k, t, v) => [k, t, v];
+const colors = {
+  Red: "#b45243",
+  Yellow: "#edc958",
+  Blue: "#628eb9",
+  Purple: "#9e85bb",
+  Pink: "#e49aa5",
+  White: "#fff",
+  Clover: "#6e9576",
+  Multi: "linear-gradient(125deg,#ee9282,#ffc763,#69b8c1)",
+};
+function Choices({ title, value, values, on, custom = false, letter = false }) {
+  const [other, O] = useState(false);
   return (
-    <section>
+    <section className="group">
       <h3>{title}</h3>
-      <div className="chips">
-        {values
-          .filter((x) => x !== "Others")
-          .map((x) => (
-            <button
-              key={x}
-              aria-pressed={value === x}
-              onClick={() => on(value === x ? "" : x)}
-            >
-              {swatch && (
-                <i
-                  style={{
-                    background:
-                      {
-                        Multi:
-                          "linear-gradient(120deg,#ed9890,#fcda85,#98b7ef)",
-                        Clover: "#659057",
-                        Blue: "#6497ca",
-                        Red: "#ca5252",
-                        Purple: "#aa8ac9",
-                        Yellow: "#f4ca45",
-                      }[x] || x,
-                  }}
-                />
-              )}
-              {x}
-            </button>
-          ))}
-        {custom && (
+      <div className={"options " + (letter ? "letters" : "")}>
+        {values.map((v) => (
           <button
-            aria-label={"Custom " + title}
-            onClick={() => {
-              const v = prompt(title)?.trim();
-              if (v) on(v);
-            }}
+            key={v}
+            aria-pressed={value === v}
+            onClick={() => on(value === v ? "" : v)}
           >
-            <Plus size={16} />
+            {colors[v] && <i style={{ background: colors[v] }} />}
+            {v}
+          </button>
+        ))}
+        {custom && (
+          <button onClick={() => O(!other)}>
+            <Plus />
             Other
           </button>
         )}
       </div>
+      {other && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = e.currentTarget.other.value.trim();
+            if (v) {
+              O(false);
+              on(v);
+            }
+          }}
+        >
+          <input
+            autoFocus
+            name="other"
+            maxLength="60"
+            placeholder={"Enter " + title.toLowerCase()}
+          />
+          <button className="dark">Use</button>
+        </form>
+      )}
     </section>
   );
 }
-function Editor({ initial, history, onAdd, back }) {
-  const [x, set] = useState(initial),
-    [mode, change] = useState("");
-  const update = (patch) => set((prev) => ({ ...prev, ...patch }));
-  const { category: c, extras } = x;
-  const chain = ["Necklace", "Bracelet", "Chain"].includes(c);
-  const style = ["Ring", "Earring", "Bangle"].includes(c);
-  const field = (key, title, opts, custom = true) => (
+function Design({ initial, history, save, cancel }) {
+  const [x, S] = useState(initial),
+    [step, T] = useState(0),
+    [add, A] = useState(false),
+    rail = useRef();
+  const c = x.category;
+  const fields = [
+    ...(["Necklace", "Bracelet", "Chain"].includes(c)
+      ? [
+          opt("chain", "Chain", [
+            ...C.CHAIN_TYPES,
+            "Toggle",
+            "CZ slider",
+            "Twisted",
+            "Thick slider",
+            "Box",
+            "Skinny snake",
+            "Baby",
+          ]),
+        ]
+      : []),
+    ...(["Earring", "Ring", "Bangle", "Charm", "Pendant", "Bracelet"].includes(
+      c,
+    )
+      ? [
+          opt(
+            "style",
+            "Style",
+            {
+              Ring: ["Adjustable", "Signet", "CZ"],
+              Earring: ["Stud", "Hoop", "Hook", "Dangle"],
+              Bangle: ["Curb", "Open link"],
+              Bracelet: ["Slider", "Toggle", "Plain"],
+              Charm: ["Add-on", "Standalone"],
+              Pendant: ["Add-on", "Standalone"],
+            }[c],
+          ),
+        ]
+      : []),
+    ...(c === "Chain"
+      ? []
+      : [
+          opt("shape", "Shape", [
+            ...C.SHAPE_OPTIONS,
+            "Small octagon",
+            "Square",
+            "Teardrop",
+            "Vine heart",
+          ]),
+          opt("series", "Design", [
+            ...C.SERIES_OPTIONS,
+            "Insect",
+            "Tree",
+            "Floral",
+          ]),
+        ]),
+    ...(c === "Coaster" ? [] : [opt("metal", "Metal", C.METAL_OPTIONS)]),
+    ...(c === "Chain"
+      ? []
+      : [
+          opt("base", "Base", [...C.BASE_OPTIONS, "P", "C"]),
+          opt("finish", "Flower / letter", []),
+        ]),
+    opt("extras", "Add-ons", []),
+  ];
+  const [k, title, values] = fields[step],
+    last = step === fields.length - 1;
+  useEffect(() => {
+    rail.current.children[step].scrollIntoView({
+      inline: "center",
+      block: "nearest",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }, [step]);
+  const next = () => (last ? save(x) : T(step + 1));
+  function choose(v) {
+    S({ ...x, [k]: v });
+    if (v) T(step + 1);
+  }
+  const finish = x.series === "Alphabet";
+  const color = (
     <Choices
-      title={title}
-      value={x[key]}
-      on={(v) => update({ [key]: v })}
-      values={unique([
-        ...opts,
-        ...history
-          .filter((i) => i.category === c)
-          .map((i) => i[key])
-          .slice(0, 24),
-        x[key],
-      ])}
-      custom={custom}
-      swatch={key === "colour"}
+      title="Flower colour"
+      values={unique([...C.COLOUR_OPTIONS, x.colour])}
+      value={x.colour}
+      on={(v) => S({ ...x, colour: v })}
+      custom
     />
   );
-  const prices = {
-    Necklace: ["89", "95", "105", "129", "159", "179", "239"],
-    Bracelet: ["95", "105", "115", "149", "169"],
-    Ring: ["89"],
-    Earring: ["89", "95"],
-    Bangle: ["115"],
-    Charm: ["45", "55"],
-    Pendant: ["75"],
-    Chain: [],
-  };
-  const valid = /^\d{1,6}(\.\d{1,2})?$/.test(x.price) && Number(x.price) > 0;
-  const addExtra = (v) => {
-    if (v) update({ extras: [...extras, v] });
-    change("");
+  const letter = (
+    <Choices
+      title="Letter"
+      letter
+      values={letters}
+      value={x.letter}
+      on={(v) => S({ ...x, letter: v })}
+    />
+  );
+  const extra = (v) => {
+    if (v) S({ ...x, extras: [...x.extras, v] });
+    A(false);
   };
   return (
-    <>
+    <div className="panel editor">
       <div className="row">
-        <button onClick={back}>
+        <button
+          className="quiet"
+          onClick={() => (step ? T(step - 1) : cancel())}
+        >
           <ChevronLeft />
           Back
         </button>
         <h2>{c}</h2>
-      </div>
-      {chain &&
-        field("chain", "Chain type", [
-          ...C.CHAIN_TYPES,
-          ...(c === "Bracelet"
-            ? ["Skinny Snake", "Thick", "Box", "Twist"]
-            : []),
-        ])}
-      {style &&
-        field(
-          "style",
-          "Style",
-          c === "Earring"
-            ? ["Hoop", "Hook", "Stud", "Dangle"]
-            : c === "Ring"
-              ? ["Signet", "Adjustable"]
-              : ["Curb", "Open Link"],
-        )}
-      {field("metal", "Material", C.METAL_OPTIONS)}
-      {c !== "Chain" && (
-        <>
-          {field(
-            "shape",
-            c === "Necklace" ? "Pendant shape" : "Shape",
-            C.SHAPE_OPTIONS,
-          )}
-          {field("colour", "Flower colour", C.COLOUR_OPTIONS)}
-          <details
-            open={
-              c === "Charm" ||
-              !!initial.series ||
-              !!initial.base ||
-              !!initial.letter
-            }
-          >
-            <summary>Series, base & initial</summary>
-            {field("series", "Series", C.SERIES_OPTIONS)}
-            {field("base", "Base", C.BASE_OPTIONS)}
-            {field("letter", "Initial", letters, false)}
-          </details>
-        </>
-      )}
-      <section>
-        <h3>Add-ons included in price</h3>
-        <div className="chips">
-          {extras.map((v, i) => (
-            <button
-              key={i}
-              aria-pressed="true"
-              onClick={() =>
-                update({ extras: extras.filter((_, j) => j !== i) })
-              }
-            >
-              {v} ×
-            </button>
-          ))}
-          {["Letter charm", "Floral charm", "STG PDP charm", "Other"].map(
-            (v) => (
-              <button
-                key={v}
-                onClick={() =>
-                  v === "Letter charm"
-                    ? change(mode ? "" : v)
-                    : addExtra(
-                        v === "Other" ? prompt("Add-on name")?.trim() : v,
-                      )
-                }
-              >
-                + {v}
-              </button>
-            ),
-          )}
-        </div>
-        {mode && (
-          <Choices
-            title="Charm initial"
-            values={letters}
-            on={(v) => addExtra("Letter " + v)}
-          />
-        )}
-      </section>
-      <section>
-        <label>
-          Final item price (RM)
-          <input
-            inputMode="decimal"
-            placeholder="0.00"
-            value={x.price}
-            onChange={(e) =>
-              update({ price: e.target.value.replace(",", ".") })
-            }
-          />
-        </label>
-        <div className="chips">
-          {unique([
-            ...history
-              .filter((i) => i.category === c)
-              .slice(0, 3)
-              .map((i) => String(i.cents / 100)),
-            ...prices[c],
-          ]).map((p) => (
-            <button
-              key={p}
-              aria-pressed={x.price === p}
-              onClick={() => update({ price: p })}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      </section>
-      <footer>
-        <button
-          className="primary"
-          disabled={!valid || !!mode}
-          onClick={() =>
-            onAdd({ ...x, cents: Math.round(Number(x.price) * 100) })
-          }
-        >
-          {initial.cents ? "Update item" : "Add to sale"}{" "}
-          {valid && rm(Math.round(Number(x.price) * 100))} <Check />
+        <button aria-label="Cancel item" className="quiet" onClick={cancel}>
+          <X />
         </button>
-      </footer>
-    </>
+      </div>
+      <div ref={rail} className="rail">
+        {fields.map(([key, t], i) => (
+          <button
+            key={key}
+            aria-current={step === i ? "step" : undefined}
+            onClick={() => {
+              A(false);
+              T(i);
+            }}
+          >
+            <small>{t}</small>
+            <strong>
+              {key === "finish"
+                ? [x.colour, x.letter].filter(Boolean).join(" + ") || "—"
+                : key === "extras"
+                  ? x.extras.length || "—"
+                  : x[key] || "—"}
+            </strong>
+          </button>
+        ))}
+      </div>
+      <div key={k} className="enter">
+        {k === "finish" ? (
+          <>
+            {finish ? letter : color}
+            {finish ? color : letter}
+          </>
+        ) : last ? (
+          <>
+            <h2>Included add-ons</h2>
+            <p>For a separately priced piece, use “Add item” at checkout.</p>
+            <div className="options">
+              {x.extras.map((v, i) => (
+                <button
+                  key={i}
+                  aria-pressed="true"
+                  onClick={() =>
+                    S({ ...x, extras: x.extras.filter((_, j) => i !== j) })
+                  }
+                >
+                  {v}
+                  <X />
+                </button>
+              ))}
+            </div>
+            <Choices
+              title="Charm type"
+              values={["Letter charm", "Floral charm", "STG PDP charm"]}
+              on={(v) => (v === "Letter charm" ? A(!add) : extra(v))}
+              custom
+            />
+            {add && (
+              <Choices
+                title="Charm initial"
+                values={letters}
+                on={(v) => extra("Letter " + v)}
+                letter
+              />
+            )}
+          </>
+        ) : (
+          <Choices
+            title={title}
+            values={unique([
+              ...values,
+              x[k],
+              ...history
+                .filter((a) => a.category === c)
+                .map((a) => a[k])
+                .slice(0, 20),
+            ])}
+            value={x[k]}
+            on={choose}
+            custom
+          />
+        )}
+      </div>
+      <div className="actions">
+        <button className="dark" disabled={add && last} onClick={next}>
+          {last
+            ? "Continue"
+            : k === "finish"
+              ? "Next"
+              : x[k]
+                ? "Next"
+                : "Skip " + title.toLowerCase()}{" "}
+          <ArrowRight />
+        </button>
+      </div>
+    </div>
   );
 }
 function Session({ session, save, back }) {
@@ -264,9 +304,9 @@ function Session({ session, save, back }) {
         <ChevronLeft />
         Back
       </button>
-      <h1>Sale details</h1>
+      <h1>Bazaar details</h1>
       <Choices
-        title="Location"
+        title="Place"
         value={s.location}
         on={(location) => set({ ...s, location })}
         values={unique([...C.LOCATION_OPTIONS, s.location])}
@@ -274,7 +314,7 @@ function Session({ session, save, back }) {
       />
       {["eventName", "organiser", "date"].map((k, i) => (
         <label key={k}>
-          {["Event", "Organiser", "Sale date"][i]}
+          {["Bazaar", "Organiser", "Sale date"][i]}
           <input
             type={i === 2 ? "date" : "text"}
             value={s[k] || ""}
@@ -282,7 +322,7 @@ function Session({ session, save, back }) {
           />
         </label>
       ))}
-      <button className="primary" disabled={!s.date} onClick={() => save(s)}>
+      <button className="dark wide" disabled={!s.date} onClick={() => save(s)}>
         Save details <Check />
       </button>
     </>
@@ -290,7 +330,6 @@ function Session({ session, save, back }) {
 }
 const nav = [
   ["Sale", ShoppingBag],
-  ["Sales", Clock3],
   ["Insights", BarChart3],
   ["Prices", BookOpen],
 ];
@@ -394,207 +433,375 @@ export default function Counter() {
     }
   }
   const back = () => go("Sale");
-  const profile = (key, title, values) => (
+  const sessionRows = rows.filter(
+    (r) => !r.voided && inSession(r, session, date),
+  );
+  const update = (i, p) =>
+    patch({ items: items.map((x, j) => (i === j ? { ...x, ...p } : x)) });
+  const profile = (k, title, values) => (
     <Choices
-      title={title}
-      values={values}
-      value={draft[key]}
-      on={(v) => patch({ [key]: v })}
+      {...{ title, values }}
+      value={draft[k]}
+      on={(v) => patch({ [k]: v })}
     />
   );
+  const openItem = (i) => {
+    const a = items.slice();
+    a[editor.index < 0 ? a.length : editor.index] = i;
+    patch({ items: a });
+    go(draft.payment ? "Total" : "Customer");
+  };
+  const valid = items.length && items.every((x) => x.cents > 0);
+  const stage = ["Sale", "Edit", "Customer", "Total"].indexOf(page);
+  const next = () => go("Total");
+  const add = (x) => {
+    patch({ items: [...items, x] });
+    go(draft.payment ? "Total" : "Customer");
+  };
+  const showHome = page === "Sale";
   return (
     <>
       <header>
-        <div>
-          <img src="/petal192.png" alt="" />
-          <strong>The Petal Archive</strong>
-          <small>
-            <Smartphone size={14} />
-            This device
-          </small>
+        <div className="shell row">
+          <button className="brand quiet" onClick={back}>
+            <img src="/petal192.png" alt="" />
+            The Petal Archive
+          </button>
+          <button className="place" onClick={() => go("Session")}>
+            <MapPin />
+            {session.location || "Set place"}
+            <ChevronRight />
+          </button>
         </div>
       </header>
-      <main key={page}>
+      <nav>
+        {nav.map(([name, Icon]) => (
+          <button
+            key={name}
+            aria-pressed={
+              name === page ||
+              (name === "Insights" && page === "InsightsSession") ||
+              (stage > 0 && name === "Sale")
+            }
+            onClick={() => go(name)}
+          >
+            <Icon />
+            {name}
+            {name === "Sale" && items.length > 0 && <em>{items.length}</em>}
+          </button>
+        ))}
+      </nav>
+      <main className="shell">
         {error && <p role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
-        {page === "Session" && (
-          <Session
-            session={session}
-            back={back}
-            save={(s) => {
-              const v = { ...s, manualDay: today() };
-              write("tpa-session", v);
-              S(v);
-              back();
-            }}
-          />
+        {message && (
+          <p role="status">
+            <Check />
+            {message}
+          </p>
         )}
-        {page === "Sale" && (
-          <>
-            <div className="row">
-              <h1>New sale</h1>
-              <button className="session" onClick={() => go("Session")}>
-                <MapPin size={16} />
-                {session.location || "Set location"}
-                <ChevronRight size={15} />
-              </button>
-            </div>
-            <small>
-              {date}{" "}
-              {[session.eventName, session.organiser]
-                .filter(Boolean)
-                .join(" · ")}
-            </small>
-            {items.length > 0 && (
-              <section>
-                <h3>Basket · {items.length}</h3>
-                {items.map((x, i) => (
-                  <article key={i}>
-                    <div className="row">
-                      <b>{x.category}</b>
-                      <b>{rm(x.cents)}</b>
-                    </div>
-                    <p>{describe(x)}</p>
-                    <div className="chips">
-                      <button onClick={() => edit(x, i)}>
-                        <Pencil />
-                        Edit
-                      </button>
-                      <button onClick={() => patch({ items: [...items, x] })}>
-                        <Copy />
-                        Copy
-                      </button>
-                      <button
-                        aria-label="Remove item"
-                        onClick={() =>
-                          patch({ items: items.filter((_, j) => j !== i) })
-                        }
-                      >
-                        <Trash2 />
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </section>
-            )}
-            <h3>{items.length ? "Add another item" : "Choose an item"}</h3>
-            <div className="grid">
-              {C.MAIN_ITEMS.map((c, i) => (
+        {stage >= 0 && (
+          <div className={"workspace " + (showHome ? "" : "working")}>
+            <aside>
+              <Summary
+                rows={sessionRows}
+                title={session.eventName || "Session sales"}
+                subtitle={new Date(date + "T12:00:00").toLocaleDateString(
+                  "en-GB",
+                  {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  },
+                )}
+                open={() => go("InsightsSession")}
+              />
+              {showHome && items.length > 0 && (
                 <button
-                  key={c}
-                  onClick={() => edit({ category: c, extras: [], price: "" })}
+                  className="dark wide draft"
+                  onClick={() => go(draft.payment ? "Total" : "Customer")}
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.45"
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  >
-                    <path d={paths[i]} />
-                  </svg>
-                  {c}
+                  Resume sale · {items.length}{" "}
+                  {items.length === 1 ? "item" : "items"} <ArrowRight />
                 </button>
-              ))}
-            </div>
-            {recent.length > 0 && (
-              <>
-                <h3>Repeat a recent item</h3>
-                {recent.map((x, i) => (
-                  <button
-                    className="repeat"
-                    key={i}
-                    onClick={() => patch({ items: [...items, x] })}
-                  >
-                    <span>
-                      {x.category}
-                      <small>{describe(x)}</small>
+              )}
+              <div className="desktopOnly">
+                <h3>Current sale</h3>
+                {items.length ? (
+                  items.map((x, i) => (
+                    <div key={i} className="line">
+                      <b>{x.category}</b>
+                      <p>{describe(x)}</p>
+                    </div>
+                  ))
+                ) : (
+                  <p>Choose a piece to start a sale.</p>
+                )}
+              </div>
+            </aside>
+            <div className="entry">
+              <div className="steps">
+                {["Item", "Details", "Customer", "Total"].map((v, i) => (
+                  <React.Fragment key={v}>
+                    {i > 0 && <ChevronRight />}
+                    <span
+                      className={
+                        stage === i ? "current" : stage > i ? "done" : ""
+                      }
+                    >
+                      {v}
                     </span>
-                    {rm(x.cents)}
-                    <Plus />
-                  </button>
+                  </React.Fragment>
                 ))}
-              </>
-            )}
-            {!items.length && (
-              <p className="hint">
-                Each customer gets one sale. Add as many pieces as they buy,
-                then record payment once.
-              </p>
-            )}
-            {items.length > 0 && (
-              <footer>
-                <button className="primary" onClick={() => go("Pay")}>
-                  Checkout · {items.length}{" "}
-                  {items.length === 1 ? "item" : "items"}{" "}
-                  <span>{rm(total)} →</span>
-                </button>
-              </footer>
-            )}
-          </>
+              </div>
+              <div key={page} className="enter">
+                {showHome && (
+                  <>
+                    <div className="row">
+                      <h1>{items.length ? "Add item" : "New sale"}</h1>
+                      <button
+                        className="quiet sub"
+                        onClick={() => go("Session")}
+                      >
+                        <Pencil />
+                        Bazaar
+                      </button>
+                    </div>
+                    <div className="grid">
+                      {C.MAIN_ITEMS.map((c, i) => (
+                        <button
+                          key={c}
+                          onClick={() =>
+                            edit({
+                              category: c,
+                              extras: [],
+                              price: "",
+                              cents: 0,
+                            })
+                          }
+                        >
+                          <Jewel i={i} />
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                    {recent.length > 0 && (
+                      <>
+                        <h3 className="recent">
+                          <RotateCcw />
+                          Repeat a recent piece
+                        </h3>
+                        {recent.map((x, i) => (
+                          <button
+                            className="repeat"
+                            key={i}
+                            onClick={() => add(x)}
+                          >
+                            <span>
+                              {x.category}
+                              <small>{describe(x)}</small>
+                            </span>
+                            {rm(x.cents)}
+                            <Plus />
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </>
+                )}
+                {page === "Edit" && (
+                  <Design
+                    initial={editor.item}
+                    history={history}
+                    cancel={() => (editor.index < 0 ? back() : next())}
+                    save={openItem}
+                  />
+                )}
+                {page === "Customer" && (
+                  <div className="panel">
+                    <div className="row">
+                      <h1>Customer</h1>
+                      <button className="quiet" onClick={back}>
+                        <Plus />
+                        Add item
+                      </button>
+                    </div>
+                    <small>One profile per sale · Optional</small>
+                    {profile("gender", "Gender", ["F", "M"])}
+                    {profile("race", "Ethnicity", [
+                      "Chinese",
+                      "Malay",
+                      "Indian",
+                      "Other",
+                    ])}
+                    {profile("age", "Age", [
+                      "10s",
+                      "20s",
+                      "30s",
+                      "40s",
+                      "50s",
+                      "60+",
+                    ])}
+                    <div className="actions">
+                      <button
+                        onClick={() => edit(items.at(-1), items.length - 1)}
+                      >
+                        <ChevronLeft />
+                        Details
+                      </button>
+                      <button className="dark" onClick={next}>
+                        Payment <ArrowRight />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {page === "Total" && (
+                  <div className="panel">
+                    <div className="row">
+                      <h1>Checkout</h1>
+                      <button className="quiet" onClick={() => go("Customer")}>
+                        <Pencil />
+                        Customer
+                      </button>
+                    </div>
+                    <small>
+                      {[draft.gender, draft.race, draft.age]
+                        .filter(Boolean)
+                        .join(" / ") || "Profile skipped"}
+                    </small>
+                    {profile("payment", "Payment method", [
+                      "Grab / QR",
+                      "Card",
+                      "Cash",
+                    ])}
+                    {items.map((x, i) => (
+                      <div className="line" key={i}>
+                        <div className="row">
+                          <b>
+                            {i + 1}. {x.category}
+                          </b>
+                          <div className="tools">
+                            <button
+                              aria-label="Edit"
+                              onClick={() => edit(x, i)}
+                            >
+                              <Pencil />
+                            </button>
+                            <button
+                              aria-label="Copy"
+                              onClick={() => patch({ items: [...items, x] })}
+                            >
+                              <Copy />
+                            </button>
+                            <button
+                              aria-label="Remove"
+                              onClick={() => {
+                                if (items.length === 1) {
+                                  const fresh = blank();
+                                  set(fresh);
+                                  write("tpa-draft", fresh);
+                                  back();
+                                } else
+                                  patch({
+                                    items: items.filter((_, j) => i !== j),
+                                  });
+                              }}
+                            >
+                              <Trash2 />
+                            </button>
+                          </div>
+                        </div>
+                        <small>{describe(x)}</small>
+                        <label className="money">
+                          RM
+                          <input
+                            aria-label={"Price " + (i + 1)}
+                            inputMode="decimal"
+                            placeholder="Final price"
+                            value={x.price}
+                            onChange={(e) => {
+                              let price = e.target.value.replace(",", ".");
+                              if (/^\d{0,6}(\.\d{0,2})?$/.test(price))
+                                update(i, {
+                                  price,
+                                  cents:
+                                    Math.round(Number(price || 0) * 100) || 0,
+                                });
+                            }}
+                          />
+                        </label>
+                        <div className="options quick">
+                          {unique([
+                            ...history
+                              .filter((y) => y.category === x.category)
+                              .map((y) => String(y.cents / 100))
+                              .slice(0, 2),
+                            ...({
+                              Pendant: ["75"],
+                              Charm: ["30", "40", "45", "55"],
+                              Bracelet: ["95", "105", "115", "149", "169"],
+                              Necklace: ["89", "95", "105", "129", "159"],
+                              Ring: ["89"],
+                              Bangle: ["115"],
+                              Earring: ["89", "95"],
+                            }[x.category] || []),
+                          ]).map((n) => (
+                            <button
+                              key={n}
+                              aria-pressed={x.price === n}
+                              onClick={() =>
+                                update(i, {
+                                  price: n,
+                                  cents: Math.round(Number(n) * 100),
+                                })
+                              }
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    <button className="wide" onClick={back}>
+                      <Plus />
+                      Add item
+                    </button>
+                    <div className="actions">
+                      <button
+                        className="dark"
+                        disabled={!draft.payment || !valid || busy}
+                        onClick={finish}
+                      >
+                        {busy ? "Saving…" : "Save sale · " + rm(total)}
+                        <Check />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
-        {page === "Edit" && (
-          <Editor
-            initial={editor.item}
-            history={history}
-            back={back}
-            onAdd={(x) => {
-              const a = items.slice();
-              a[editor.index < 0 ? a.length : editor.index] = x;
-              patch({ items: a });
-              back();
-            }}
-          />
-        )}
-        {page === "Pay" && (
-          <>
-            <button disabled={busy} onClick={back}>
-              <ChevronLeft />
-              Basket
-            </button>
-            <h1>{rm(total)}</h1>
-            <p>
-              {items.map((x) => x.category).join(" · ")} ·{" "}
-              {session.location || "No location"} · {date}
-            </p>
-            {profile("payment", "Payment", ["Grab / QR", "Card", "Cash"])}
-            <h2>
-              Customer <small>Optional</small>
-            </h2>
-            {profile("gender", "Gender", ["F", "M"])}
-            {profile("race", "Ethnicity", [
-              "Chinese",
-              "Malay",
-              "Indian",
-              "Other",
-            ])}
-            {profile("age", "Age group", [
-              "10s",
-              "20s",
-              "30s",
-              "40s",
-              "50s",
-              "60+",
-            ])}
-            <footer>
-              <button
-                disabled={!draft.payment || busy}
-                className="primary"
-                onClick={finish}
-              >
-                {busy ? "Saving…" : "Save sale · " + rm(total)}
-                <Check />
-              </button>
-            </footer>
-          </>
+        {page === "Session" && (
+          <div className="narrow panel">
+            <Session
+              session={session}
+              back={back}
+              save={(s) => {
+                const v = { ...s, manualDay: today() };
+                write("tpa-session", v);
+                S(v);
+                back();
+              }}
+            />
+          </div>
         )}
         {page === "Prices" && (
-          <>
+          <div className="narrow enter">
             <h1>Price guide</h1>
             <p>
-              Reference prices in RM. Enter the final amount including add-ons
-              for each piece.
+              Reference prices in RM. Enter the final amount charged for each
+              piece.
             </p>
             {C.PRICE_DIRECTORY.map((g) => (
               <article key={g.c}>
@@ -607,22 +814,19 @@ export default function Counter() {
                 ))}
               </article>
             ))}
-          </>
+          </div>
         )}
-        {["Sales", "Insights"].includes(page) && (
-          <Reports {...{ rows, page, session, date, reload }} />
+        {page.startsWith("Insights") && (
+          <Reports
+            key={page}
+            initialScope={page === "InsightsSession" ? "Session" : "All sales"}
+            {...{ rows, session, date, reload }}
+          />
         )}
+        <div className="foot">
+          <Smartphone /> Sales saved on this device only
+        </div>
       </main>
-      {nav.some(([p]) => p === page) && (
-        <nav>
-          {nav.map(([p, Icon]) => (
-            <button key={p} aria-pressed={p === page} onClick={() => go(p)}>
-              <Icon size={20} />
-              {p}
-            </button>
-          ))}
-        </nav>
-      )}
     </>
   );
 }
