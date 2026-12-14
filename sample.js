@@ -6,12 +6,11 @@ const necklace = {
   series: "Plain",
   metal: "STG",
   colour: "Blue",
-  extras: ["Letter A"],
-  extraPrices: ["30"],
+  extras: [],lineId:"sample-necklace",
   cents: 8900,
 };
 const bracelet = {
-  category: "Bracelet",
+  category: "Bracelet",lineId:"sample-bracelet",
   chain: "Toggle",
   shape: "Round",
   series: "Alphabet",
@@ -22,11 +21,9 @@ const bracelet = {
 };
 const pendant = {
   category: "Pendant",
-  style: "Add-on",
+  addOn:true,parentId:"sample-bracelet",lineId:"sample-pendant",
   shape: "Round",
-  series: "Alphabet",
-  metal: "STU",
-  letter: "N",
+  series:"Plain",metal:"STU",base:"MOP",colour:"Yellow",
   extras: [],
   cents: 7500,
 };

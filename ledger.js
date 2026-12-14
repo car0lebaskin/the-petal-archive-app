@@ -80,7 +80,7 @@ export function download(rows, json = false) {
     "Base",
     "Flower",
     "Letter",
-    "Piece type",
+    "Line ID","Linked line ID","Piece type",
     "Attached to",
     "Price status",
     "Final price RM",
@@ -109,7 +109,7 @@ export function download(rows, json = false) {
           i.base,
           i.colour,
           i.letter,
-          i.addon ? "Add-on" : "Main",
+          i.lineId||"",i.parentId||"",i.addon ? "Add-on" : "Main",
           i.parent || "",
           i.unknown
             ? "Unknown"

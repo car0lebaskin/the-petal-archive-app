@@ -17,30 +17,44 @@ with sync_playwright() as pw:
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),n
  def shot(s):
   p.wait_for_timeout(400);p.screenshot(path='/tmp/'+s+'.png')
- tap('Set place','The Campus','Save details','Bangle','Curb','Octagon','Locket','STG','P','Yellow','Next','Letter charm','B','Continue','F','Malay','30s','Payment','Cash')
- p.get_by_label('Price 1',exact=True).fill('159')
- assert p.get_by_role('button',name='Save sale · RM 159').is_disabled()
- tap('RM 30')
+ tap('Set place','The Campus','Save details','Necklace','Snake','Oval','Plain','STG','P','Blue','Next')
+ shot('types')
+ tap('Pendant','Round','Plain','STU','MOP','Yellow','Done','F','Malay','30s','Payment','Cash','95','75')
  shot('priced')
- tap('Add item','Earring','Dangle','Oval','Plain','STG','P','Pink','Next','Floral charm','Continue','89','RM 40','Save sale · RM 248')
- p.get_by_text('Saved on this phone · RM 248').wait_for()
+ p.reload()
+ tap('Resume sale · 2 items','Save sale · RM 170')
+ p.get_by_text('Saved on this phone · RM 170').wait_for()
  tap('Manage sales')
  p.locator('.receipt summary').first.tap()
  p.locator('.receipt').first.evaluate("e=>e.scrollIntoView({block:'start'})")
  shot('bill')
- assert 'RM 70' in p.locator('.receipt').inner_text()
+ assert 'RM 75' in p.locator('.receipt').inner_text()
  with p.expect_download() as dl:tap('Export CSV')
  import csv
  data=list(csv.DictReader(dl.value.path().read_text(encoding='utf-8-sig').splitlines()))
- assert len(data)==4 and sum(float(r['Final price RM']) for r in data)==248
+ assert len(data)==2 and sum(float(r['Final price RM']) for r in data)==170
+ assert data[1]['Linked line ID']==data[0]['Line ID'] and data[1]['Attached to']=='Necklace'
+ assert [data[1][key] for key in ['Shape','Series','Metal','Base','Flower']]==['Round','Plain','STU','MOP','Yellow']
  tap('Insights')
  p.locator('.upsell').evaluate("e=>e.scrollIntoView({block:'start'})")
  shot('up')
  print(p.locator('.upsell').inner_text())
- assert 'RM 70' in p.locator('.upsell').inner_text()
+ assert 'RM 75' in p.locator('.upsell').inner_text() and 'Necklace → Pendant' in p.locator('.upsell').inner_text()
  for w in (320,354,390,430,1024):
   p.set_viewport_size({'width':w,'height':800})
   p.get_by_label('Product breakdown').select_option('Add-ons')
   p.get_by_label('Customer breakdown').select_option('Gender')
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ p.set_viewport_size({'width':360,'height':760})
+ tap('Sale','Manage sales')
+ p.locator('.receipt summary').first.tap()
+ tap('Edit sale','Copy')
+ assert p.locator('.piece').count()==4
+ assert p.locator('.parentLabel').last.inner_text().startswith('Add-on for 3.')
+ p.on('dialog',lambda d:d.accept())
+ tap('Remove')
+ assert p.locator('.piece').count()==2
+ tap('Add add-on','Charm','Letter','Round','Alphabet','STG','P','A','Done','30','Save changes · RM 200')
+ p.get_by_text('Sale updated · RM 200').wait_for()
+ assert 'RM 105' in p.locator('.upsell').inner_text()
  print('Passed')

@@ -1,5 +1,5 @@
-import { amounts, complete, upsell } from "./pieces";
-import Extras from "./Extras";
+import { editable,complete,upsell,isExtra,newLine,grouped,duplicate } from "./pieces";
+import Extras,{AddTypes,Parent} from "./Extras";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ChevronRight,
@@ -91,12 +91,16 @@ function Choices({ title, value, values, on, custom = false, letter = false }) {
     </section>
   );
 }
-function Design({ initial, history, save, cancel, swipe }) {
+function Design({ initial, items,history,save,cancel,swipe }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
-    [add, A] = useState(false),
+
     rail = useRef();
   const c = x.category;
+  const mainOptions=items.filter(m=>m.lineId!==x.lineId&&!isExtra(m))
+  const children=items.filter(y=>y.parentId===x.lineId)
+  const linkStyle=mainOptions.length&&!children.length&&!initial.parentId
+
   const fields = [
     ...(["Necklace", "Bracelet", "Chain"].includes(c)
       ? [
@@ -112,7 +116,7 @@ function Design({ initial, history, save, cancel, swipe }) {
           ]),
         ]
       : []),
-    ...(["Earring", "Ring", "Bangle", "Charm", "Pendant", "Bracelet"].includes(
+    ...(!(initial.parentId&&c==="Pendant")&&["Earring", "Ring", "Bangle", "Charm", "Pendant", "Bracelet"].includes(
       c,
     )
       ? [
@@ -124,8 +128,8 @@ function Design({ initial, history, save, cancel, swipe }) {
               Earring: ["Stud", "Hoop", "Hook", "Dangle"],
               Bangle: ["Curb", "Open link"],
               Bracelet: ["Slider", "Toggle", "Plain"],
-              Charm: ["Add-on", "Standalone"],
-              Pendant: ["Add-on", "Standalone"],
+              Charm: [...(linkStyle?["Add-on"]:[]),"Letter","Floral","STG PDP","Plain"],
+              Pendant: linkStyle?["Add-on","Standalone"]:["Standalone"],
             }[c],
           ),
         ]
@@ -154,7 +158,7 @@ function Design({ initial, history, save, cancel, swipe }) {
           opt("base", "Base", [...C.BASE_OPTIONS, "P", "C"]),
           opt("finish", "Flower / letter", []),
         ]),
-    opt("extras", "Add-ons", []),
+    ...(!initial.parentId?[opt("extras","Add-ons",[])]:[]),
   ];
   const [k, title, values] = fields[step],
     last = step === fields.length - 1;
@@ -170,24 +174,23 @@ function Design({ initial, history, save, cancel, swipe }) {
   }, [step]);
   useEffect(() => {
     swipe.current = (direction) => {
-      if (add || document.querySelector(".editor form")) return;
+      if (document.querySelector(".editor form")) return;
       const i = step + direction;
       if (i >= 0 && i < fields.length) T(i);
     };
     return () => {
       swipe.current = null;
     };
-  }, [step, add, fields.length, swipe]);
+  }, [step, fields.length, swipe]);
   const next = () => (last ? save(x) : T(step + 1));
-  function choose(v) {
-    S({
-      ...x,
-      [k]: v,
-      ...(k === "style" && ["Charm", "Pendant"].includes(c)
-        ? { addOn: v === "Add-on" }
-        : {}),
-    });
-    if (v) T(step + 1);
+  function choose(v){
+    const y={...x,[k]:v}
+    if(k==='style'&&linkStyle&&v==='Add-on'){
+      y.addOn=true;y.style='';y.parentId=mainOptions.at(-1).lineId
+    }
+    if(last&&v){save(y);return}
+    S(y)
+    if(v)T(step+1)
   }
   const finish = x.series === "Alphabet";
   const color = (
@@ -208,11 +211,6 @@ function Design({ initial, history, save, cancel, swipe }) {
       on={(v) => S({ ...x, letter: v })}
     />
   );
-  const extra = (v) => {
-    if (v)
-      S({ ...x, extras: [...x.extras, v], extraPrices: [...amounts(x), ""] });
-    A(false);
-  };
   return (
     <div className="panel editor">
       <div className="row">
@@ -232,7 +230,7 @@ function Design({ initial, history, save, cancel, swipe }) {
           <X />
         </button>
       </div>
-      <div className="sequence">
+      {x.parentId&&<Parent x={x} items={items}/>}<div className="sequence">
         <span>
           {step + 1} of {fields.length}
         </span>
@@ -244,7 +242,7 @@ function Design({ initial, history, save, cancel, swipe }) {
             key={key}
             aria-current={step === i ? "step" : undefined}
             onClick={() => {
-              A(false);
+
               T(i);
             }}
           >
@@ -253,7 +251,7 @@ function Design({ initial, history, save, cancel, swipe }) {
               {key === "finish"
                 ? [x.colour, x.letter].filter(Boolean).join(" + ") || "—"
                 : key === "extras"
-                  ? x.extras.length || "—"
+                  ? children.length || "—"
                   : x[key] || "—"}
             </strong>
           </button>
@@ -265,42 +263,12 @@ function Design({ initial, history, save, cancel, swipe }) {
             {finish ? letter : color}
             {finish ? color : letter}
           </>
-        ) : last ? (
-          <>
-            <h2>Add-ons</h2>
-            <p>Tap once per extra piece. Set its price at checkout.</p>
-            <div className="options">
-              {x.extras.map((v, i) => (
-                <button
-                  key={i}
-                  aria-pressed="true"
-                  onClick={() =>
-                    S({
-                      ...x,
-                      extras: x.extras.filter((_, j) => i !== j),
-                      extraPrices: amounts(x).filter((_, j) => i !== j),
-                    })
-                  }
-                >
-                  {v}
-                  <X />
-                </button>
-              ))}
-            </div>
-            <Choices
-              title="Add a piece"
-              values={["Letter charm", "Floral charm", "STG PDP charm"]}
-              on={(v) => (v === "Letter charm" ? A(!add) : extra(v))}
-              custom
-            />
-            {add && (
-              <Choices
-                title="Charm initial"
-                values={letters}
-                on={(v) => extra("Letter " + v)}
-                letter
-              />
-            )}
+        ) : k==="extras" ? (
+          isExtra(x)?<><h2>Linked item</h2><Parent x={x} items={items}/></>:<>
+            <h2>Add to this {c.toLowerCase()}</h2>
+            <p>Choose an extra piece to price separately, or continue without one.</p>
+            {children.map(y=><p key={y.lineId}>{y.category} · {describe(y)}</p>)}
+            <AddTypes choose={cat=>save(x,cat)}/>
           </>
         ) : (
           <Choices
@@ -309,7 +277,7 @@ function Design({ initial, history, save, cancel, swipe }) {
               ...values,
               x[k],
               ...history
-                .filter((a) => a.category === c)
+                .filter((a) => a.category === c&&!(k==="style"&&["Standalone","Add-on"].includes(a.style)))
                 .map((a) => a[k])
                 .slice(0, 20),
             ])}
@@ -320,9 +288,9 @@ function Design({ initial, history, save, cancel, swipe }) {
         )}
       </div>
       <div className="actions">
-        <button className="dark" disabled={add && last} onClick={next}>
+        <button className="dark" onClick={next}>
           {last
-            ? "Continue"
+            ? (initial.parentId?"Done":"Continue")
             : k === "finish"
               ? "Next"
               : x[k]
@@ -427,7 +395,7 @@ const nav = [
   ["Prices", BookOpen],
 ];
 export default function Counter() {
-  const [draft, set] = useState(() => read("tpa-draft", blank()));
+  const [draft, set] = useState(()=>{const d=read("tpa-draft",blank());return {...d,items:editable(d.items)}});
   const [session, S] = useState(() => {
     const old = read("petal_archive_v18", {});
     return read("tpa-session", {
@@ -502,7 +470,7 @@ export default function Counter() {
       !confirm("Discard the unfinished basket and edit this sale?")
     )
       return;
-    const correction = { ...r, editing: stamp(r) };
+    const correction = { ...r,items:editable(r.items),editing:stamp(r) };
     write("tpa-draft", correction);
     set(correction);
     go("Total");
@@ -552,21 +520,21 @@ export default function Counter() {
     .filter((r) => !r.voided)
     .slice(0, 80)
     .flatMap((r) => r.items);
-  const recent = history
+  const recent = history.filter(x=>!isExtra(x)&&!x.extras.length)
     .filter(
-      (x, i) =>
-        history.findIndex(
+      (x, i, list) =>
+        list.findIndex(
           (y) =>
             x.category === y.category &&
             describe(y) === describe(x) &&
             x.cents === y.cents &&
-            JSON.stringify(amounts(x)) === JSON.stringify(amounts(y)) &&
+
             x.addOn === y.addOn,
         ) === i,
     )
     .slice(0, 6);
-  const edit = (item, index = -1) => {
-    E({ item, index });
+  const edit = (item, index = -1, returnTo=page) => {
+    E({ item, index,returnTo });
     go("Edit");
   };
   const date =
@@ -580,7 +548,7 @@ export default function Counter() {
   }, [date, ready, fixed, trading]);
   const lockedDate = editing ? draft.date : date;
   async function finish() {
-    if (lock.current || !items.length || !draft.payment) return;
+    if (lock.current || !valid || !draft.payment) return;
     lock.current = true;
     B(true);
     try {
@@ -637,18 +605,32 @@ export default function Counter() {
       on={(v) => patch({ [k]: v })}
     />
   );
-  const openItem = (i) => {
-    const a = items.slice();
-    a[editor.index < 0 ? a.length : editor.index] = i;
-    patch({ items: a });
-    go(draft.payment ? "Total" : "Customer");
-  };
+  function openItem(i,category) {
+    const a=items.slice()
+    a[editor.index<0?a.length:editor.index]=i
+    patch({items:grouped(a)})
+    const dest=editor.returnTo==='Total'||draft.payment?'Total':'Customer'
+    if(category){edit(newLine(category,i.lineId),-1,dest);return}
+    go(dest)
+  }
+  function removeLine(i){
+    const parent=items[i],children=items.filter(y=>y.parentId===parent.lineId)
+    if(children.length&&!confirm('Remove '+parent.category+' and its '+children.length+' linked add-on(s)?'))return
+    const left=items.filter(y=>y!==parent&&y.parentId!==parent.lineId)
+    if(!left.length&&!editing){resetDraft();back();return}
+    patch({items:left})
+    if(!left.length)back()
+  }
+  function reparent(x,id){
+    const changed={...x,parentId:id||undefined,addOn:!!id,style:x.style==='Add-on'||x.style==='Standalone'?'':x.style}
+    patch({items:grouped(items.map(y=>y===x?changed:y))})
+  }
   const saleStats = upsell(items);
-  const valid = items.length && items.every(complete);
+  const valid = total > 0 && items.every(complete);
   const stage = ["Sale", "Edit", "Customer", "Total"].indexOf(page);
   const next = () => go("Total");
   const add = (x) => {
-    patch({ items: [...items, x] });
+    patch({items:[...items,{...x,lineId:crypto.randomUUID()}]});
     go(draft.payment ? "Total" : "Customer");
   };
   const showHome = page === "Sale";
@@ -857,12 +839,7 @@ export default function Counter() {
                         <button
                           key={c}
                           onClick={() =>
-                            edit({
-                              category: c,
-                              extras: [],
-                              price: "",
-                              cents: 0,
-                            })
+                            edit(newLine(c))
                           }
                         >
                           <Jewel i={i} />
@@ -895,11 +872,11 @@ export default function Counter() {
                   </>
                 )}
                 {page === "Edit" && (
-                  <Design
+                  <Design key={editor.item.lineId} items={items}
                     swipe={swipe}
                     initial={editor.item}
                     history={history}
-                    cancel={() => (editor.index < 0 ? back() : next())}
+                    cancel={()=>go(editor.returnTo)}
                     save={openItem}
                   />
                 )}
@@ -997,7 +974,7 @@ export default function Counter() {
                       ))}
                     </div>
                     {items.map((x, i) => (
-                      <div className="line piece" key={i}>
+                      <div className={"line piece"+(isExtra(x)?" linked":"")} key={x.lineId}>
                         <div className="row">
                           <b>
                             {i + 1}. {x.category}
@@ -1012,7 +989,7 @@ export default function Counter() {
                             <button
                               aria-label="Copy"
                               onClick={() => {
-                                patch({ items: [...items, x] });
+                                patch({items:duplicate(items,x)});
                                 requestAnimationFrame(() =>
                                   document
                                     .querySelectorAll(".piece")
@@ -1026,27 +1003,15 @@ export default function Counter() {
                             </button>
                             <button
                               aria-label="Remove"
-                              disabled={editing && items.length === 1}
-                              onClick={() => {
-                                if (items.length === 1) {
-                                  const fresh = blank();
-                                  set(fresh);
-                                  write("tpa-draft", fresh);
-                                  back();
-                                } else
-                                  patch({
-                                    items: items.filter((_, j) => i !== j),
-                                  });
-                              }}
+                              onClick={()=>removeLine(i)}
                             >
                               <Trash2 />
                             </button>
                           </div>
                         </div>
                         <small>{describe(x)}</small>
-                        {x.extras.length > 0 && (
-                          <h3>Final price including add-ons</h3>
-                        )}
+                        {x.parentId&&<Parent x={x} items={items}/>}
+                        {x.unknown&&<small>Historical price unknown. Setting an amount adds it to the total. Adjust the main price if needed.</small>}
                         <label className="money">
                           RM
                           <input
@@ -1058,7 +1023,7 @@ export default function Counter() {
                               let price = e.target.value.replace(",", ".");
                               if (/^\d{0,6}(\.\d{0,2})?$/.test(price))
                                 update(i, {
-                                  price,
+                                  price,unknown:false,
                                   cents:
                                     Math.round(Number(price || 0) * 100) || 0,
                                 });
@@ -1067,8 +1032,9 @@ export default function Counter() {
                         </label>
                         <div className="options quick scrollRow">
                           {unique([
+                            ...(x.parentId?["0"]:[]),
                             ...history
-                              .filter((y) => y.category === x.category)
+                              .filter((y) => y.category === x.category&&isExtra(y)===isExtra(x)&&!y.extras.length&&y.cents>0)
                               .map((y) => String(y.cents / 100))
                               .slice(0, 2),
                             ...({
@@ -1086,16 +1052,16 @@ export default function Counter() {
                               aria-pressed={x.price === n}
                               onClick={() =>
                                 update(i, {
-                                  price: n,
+                                  price: n,unknown:false,
                                   cents: Math.round(Number(n) * 100),
                                 })
                               }
                             >
-                              {n}
+                              {n==="0"?"Free":n}
                             </button>
                           ))}
                         </div>
-                        <Extras x={x} update={(p) => update(i, p)} />
+                        <Extras x={x} items={items} attach={c=>edit(newLine(c,x.lineId),-1,'Total')} link={id=>reparent(x,id)}/>
                       </div>
                     ))}
                     {saleStats.count > 0 && (

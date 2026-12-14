@@ -387,7 +387,7 @@ function Paper({ rows }) {
                 pieces(r.items).map((x, i, all) => (
                   <tr key={r.id + "-" + i}>
                     {[
-                      (x.addon ? "＋ " : "") + x.category,
+                      (x.addon ? "＋ " : "") + x.category+(x.parent?" → "+x.parent:""),
                       x.chain,
                       x.style,
                       x.shape,
@@ -700,10 +700,11 @@ function Receipt({ items }) {
       {items.map((x, i) => (
         <div key={i}>
           {split(x).map((part, j) => (
-            <div key={j} className={"billRow " + (j ? "attached" : "")}>
+            <div key={j} className={"billRow " + (part.addon ? "attached" : "")}>
               <span>
-                {part.addon ? "＋ " : ""}
+                {part.addon ? "＋ " : u.count?(i+1)+". ":""}
                 {part.category}
+                {part.parentId&&<small>For {items.findIndex(m=>m.lineId===part.parentId)+1}. {items.find(m=>m.lineId===part.parentId)?.category}</small>}
                 {!j && <small>{describe(part)}</small>}
                 {part.unallocated && <small>Includes unpriced extras</small>}
               </span>
@@ -739,14 +740,24 @@ function Upsell({ sales }) {
   const withExtra = sales.filter((s) => upsell(s.items).count > 0).length;
 
   const unknown = u.count > 0 && u.unpriced === u.count;
-  const byType = tally(u.addons, (x) => x.category);
+  const total=sum(sales.flatMap(s=>s.items))
+  const byType=tally(u.addons,x=>x.category)
+  const byParent=tally(sales.flatMap(s=>pieces(s.items)).filter(x=>x.addon&&x.cents>0),x=>x.parent?x.parent+" → "+x.category:"Unlinked · "+x.category,x=>x.cents)
+  const paidOrders=sales.filter(s=>upsell(s.items).paid>0).length
+
   return (
     <article className="upsell">
       <h2>Add-ons & upselling</h2>
+      <div className="upRevenue">
+        <div className="row"><span>Main items</span><b>{rm(total-u.revenue)}</b></div>
+        <div className="row"><span>Add-on revenue</span><b>{unknown?"Unknown":rm(u.revenue)}</b></div>
+        <div className="row"><span>Total revenue</span><b>{rm(total)}</b></div>
+        {u.revenue>0&&<small>Add-ons account for {pct(u.revenue,total)} of revenue.</small>}
+      </div>
       <div className="upMetrics">
         {[
           [u.count, "Add-on pieces"],
-          [unknown ? "Unknown" : rm(u.revenue), "Recorded upsell"],
+          [paidOrders, "Paid add-on sales"],
           [(u.count / sales.length).toFixed(2), "Add-ons per sale"],
           [
             unknown ? "Unknown" : rm(Math.round(u.revenue / sales.length)),
@@ -777,6 +788,7 @@ function Upsell({ sales }) {
           price. Revenue stays with the main piece until you edit the sale.
         </small>
       )}
+      {byParent.length>0&&<details open><summary>Upsell by pairing <ChevronDown/></summary><Bars data={byParent} total={u.revenue} format={rm}/></details>}
       {u.count > 0 && (
         <details>
           <summary>
@@ -786,7 +798,7 @@ function Upsell({ sales }) {
         </details>
       )}
       <small>
-        One sale represents one customer visit. Averages include visits without
+        Each checkout counts as one customer visit. Averages include visits without
         add-ons.
       </small>
     </article>

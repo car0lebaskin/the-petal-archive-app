@@ -1,84 +1,32 @@
-import React from "react";
-import { Check, Plus } from "lucide-react";
-import { amounts, split, isExtra, toCents } from "./pieces";
-import { rm } from "./ledger";
-export default function Extras({ x, update }) {
-  const prices = amounts(x),
-    base = split(x)[0];
-  const change = (idx, v) =>
-    update({ extraPrices: prices.map((prev, j) => (j === idx ? v : prev)) });
-  return (
-    <>
-      <button
-        className="extraFlag"
-        aria-pressed={isExtra(x)}
-        onClick={() => update({ addOn: !isExtra(x) })}
-      >
-        {isExtra(x) ? <Check /> : <Plus />}
-        {isExtra(x)
-          ? x.category + " is an add-on"
-          : "Mark " + x.category.toLowerCase() + " as add-on"}
-      </button>
-      {x.extras.length > 0 && (
-        <div className="charges">
-          <h3>Add-ons · {x.extras.length}</h3>
-          <small>
-            Enter each add-on’s share of the final price above. The total stays
-            the same.
-          </small>
-          {x.extras.map((name, j) => {
-            const price = prices[j],
-              preset = name.startsWith("Letter ")
-                ? "30"
-                : name === "Floral charm" || name === "STG PDP charm"
-                  ? "40"
-                  : null;
-            return (
-              <div key={j} className="charge">
-                <b>{name}</b>
-                <div>
-                  <button
-                    aria-pressed={toCents(price) === 0}
-                    onClick={() => change(j, "0")}
-                  >
-                    Free
-                  </button>
-                  {preset && (
-                    <button
-                      aria-pressed={price === preset}
-                      onClick={() => change(j, preset)}
-                    >
-                      RM {preset}
-                    </button>
-                  )}
-                  <input
-                    aria-label={name + " amount " + (j + 1)}
-                    inputMode="decimal"
-                    placeholder={price === null ? "Unknown" : "RM price"}
-                    value={price ?? ""}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(",", ".");
-                      if (/^\d{0,6}(\.\d{0,2})?$/.test(v)) change(j, v);
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-          {base.cents < 0 ? (
-            <p role="alert">Add-ons exceed the final price.</p>
-          ) : (
-            <div className="row">
-              <small>
-                {base.unallocated
-                  ? "Unallocated balance"
-                  : x.category + " alone"}
-              </small>
-              <b>{rm(base.cents)}</b>
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  );
+import React,{useRef} from 'react'
+import {Plus,X,CornerDownRight} from 'lucide-react'
+import {MAIN_ITEMS} from './catalogue'
+import {Jewel} from './Motifs'
+import {describe} from './ledger'
+import {isExtra} from './pieces'
+
+export function AddTypes({choose}){
+ return <div className="grid types">{['Pendant','Charm',...MAIN_ITEMS.filter(c=>!['Pendant','Charm'].includes(c))].map(c=>
+ <button key={c} onClick={()=>choose(c)}><Jewel i={MAIN_ITEMS.indexOf(c)}/>{c}</button>)}</div>
+}
+export function Parent({x,items}){
+ const i=items.findIndex(a=>a.lineId===x.parentId)
+ return i<0?null:<div className="parentLabel"><CornerDownRight/>Add-on for {i+1}. {items[i].category} · {describe(items[i])}</div>
+}
+export default function Extras({x,items,attach,link}){
+ const dialog=useRef()
+ const mains=items.filter(y=>y!==x&&!isExtra(y))
+ const children=items.some(y=>y.parentId===x.lineId)
+ return <>
+ {!isExtra(x)&&<button className="extraFlag" onClick={()=>dialog.current.showModal()}><Plus/>Add add-on</button>}
+ {!children&&(mains.length>0||isExtra(x))&&<details className="relink"><summary>{isExtra(x)?'Change linked item':'Link as add-on'}</summary>
+ <label>Attached to<select value={x.parentId||(isExtra(x)?'_old':'')} onChange={e=>link(e.target.value)}>
+ {isExtra(x)&&!x.parentId&&<option value="_old" disabled>Choose original item</option>}
+ <option value="">Standalone item</option>
+ {mains.map(m=><option key={m.lineId} value={m.lineId}>{items.indexOf(m)+1}. {m.category} · {describe(m)}</option>)}
+ </select></label></details>}
+ <dialog className="pair addonPicker" ref={dialog}>
+ <div className="row"><h2>Add to {x.category.toLowerCase()}</h2><button className="quiet close" aria-label="Close picker" onClick={()=>dialog.current.close()}><X/></button></div>
+ <small>{describe(x)}</small><AddTypes choose={c=>{dialog.current.close();attach(c)}}/></dialog>
+ </>
 }

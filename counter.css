@@ -1691,3 +1691,22 @@ article select {
 .receipt summary small.extraCount {
   margin-top: 3px;
 }
+.piece.linked{margin-left:14px;border-left:3px solid #629179;background:#f6fbf6}
+.parentLabel{display:flex;gap:6px;color:var(--dark);font-size:13px;font-weight:580;align-items:baseline;line-height:1.5;margin:7px 0}
+.parentLabel svg{width:15px;height:15px;align-self:flex-start}
+.addonPicker .types button,.editor .types button{min-height:76px;font-size:13px;padding:6px}
+.types .jewel{width:40px}
+.relink summary{font-size:13px;color:#436153;min-height:44px}
+.relink label{margin-top:0}
+.relink select{width:100%}
+.piece.linked .tools button{width:40px}
+.upRevenue{margin-top:16px;padding:14px;background:var(--paper);border-radius:14px}
+.upRevenue .row{padding:4px 0;align-items:baseline}
+.upRevenue .row:last-of-type{border-top:1px solid var(--line);margin-top:6px;padding-top:9px}
+.ledger .billRow.attached{padding-left:9px;border-left:2px solid #a0bca7}
+.billRow.attached small{font-weight:400}
+.upsell details{border-top:1px solid var(--line)}
+.upsell .bar span{font-weight:500}
+.upsell .bar b{flex:none}
+.upsell .bar small{display:inline-block}
+@media(max-width:360px){.piece.linked{margin-left:7px;padding-inline:11px}.piece .tools button{width:39px}}
