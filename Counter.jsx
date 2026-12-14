@@ -15,9 +15,12 @@ import {
   Smartphone,
   X,
   ArrowUpRight,
-  Clock3,
+  QrCode,
+  CreditCard,
+  Banknote,
   RotateCcw,
 } from "lucide-react";
+import { useGestures } from "./gestures";
 import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
 import Reports, { inSession, Summary } from "./Reports";
@@ -73,6 +76,8 @@ function Choices({ title, value, values, on, custom = false, letter = false }) {
           <input
             autoFocus
             name="other"
+            aria-label={"Enter " + title.toLowerCase()}
+            enterKeyHint="done"
             maxLength="60"
             placeholder={"Enter " + title.toLowerCase()}
           />
@@ -82,7 +87,7 @@ function Choices({ title, value, values, on, custom = false, letter = false }) {
     </section>
   );
 }
-function Design({ initial, history, save, cancel }) {
+function Design({ initial, history, save, cancel, swipe }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
     [add, A] = useState(false),
@@ -150,6 +155,7 @@ function Design({ initial, history, save, cancel }) {
   const [k, title, values] = fields[step],
     last = step === fields.length - 1;
   useEffect(() => {
+    if (scrollY > 35) window.scrollTo(0, 0);
     rail.current.children[step].scrollIntoView({
       inline: "center",
       block: "nearest",
@@ -158,6 +164,16 @@ function Design({ initial, history, save, cancel }) {
         : "smooth",
     });
   }, [step]);
+  useEffect(() => {
+    swipe.current = (direction) => {
+      if (add || document.querySelector(".editor form")) return;
+      const i = step + direction;
+      if (i >= 0 && i < fields.length) T(i);
+    };
+    return () => {
+      swipe.current = null;
+    };
+  }, [step, add, fields.length, swipe]);
   const next = () => (last ? save(x) : T(step + 1));
   function choose(v) {
     S({ ...x, [k]: v });
@@ -197,9 +213,19 @@ function Design({ initial, history, save, cancel }) {
           Back
         </button>
         <h2>{c}</h2>
-        <button aria-label="Cancel item" className="quiet" onClick={cancel}>
+        <button
+          aria-label="Cancel item"
+          className="quiet close"
+          onClick={cancel}
+        >
           <X />
         </button>
+      </div>
+      <div className="sequence">
+        <span>
+          {step + 1} of {fields.length}
+        </span>
+        <small>Swipe to change field</small>
       </div>
       <div ref={rail} className="rail">
         {fields.map(([key, t], i) => (
@@ -293,25 +319,67 @@ function Design({ initial, history, save, cancel }) {
     </div>
   );
 }
-function Session({ session, save, back }) {
+function Session({ session, save, back, places }) {
+  const [custom, show] = useState(false);
+  const [place, type] = useState("");
+  const chosen = custom ? place.trim() : session.location;
   const [s, set] = useState({
     ...session,
     date: session.manualDay === today() ? session.date : today(),
   });
   return (
     <>
-      <button onClick={back}>
-        <ChevronLeft />
-        Back
-      </button>
-      <h1>Bazaar details</h1>
-      <Choices
-        title="Place"
-        value={s.location}
-        on={(location) => set({ ...s, location })}
-        values={unique([...C.LOCATION_OPTIONS, s.location])}
-        custom
-      />
+      <div className="row">
+        <h1>Bazaar details</h1>
+        <button className="quiet close" aria-label="Close" onClick={back}>
+          <X />
+        </button>
+      </div>
+      <h3>Place</h3>
+      <div className="venueGrid">
+        {unique([s.location, ...places, ...C.LOCATION_OPTIONS]).map((v) => (
+          <button
+            className={v.length > 13 ? "long" : ""}
+            key={v}
+            aria-pressed={!custom && s.location === v}
+            onClick={() => {
+              show(false);
+              set({ ...s, location: v });
+            }}
+          >
+            {v}
+          </button>
+        ))}
+        <button aria-expanded={custom} onClick={() => show(!custom)}>
+          <Plus />
+          New place
+        </button>
+      </div>
+      {custom && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (chosen) {
+              set({ ...s, location: chosen });
+              show(false);
+              type("");
+            }
+          }}
+        >
+          <input
+            aria-label="New place"
+            placeholder="Place name"
+            autoFocus
+            enterKeyHint="done"
+            maxLength="60"
+            value={place}
+            onChange={(e) => type(e.target.value)}
+          />
+          <button type="submit" className="dark" disabled={!chosen}>
+            Use
+          </button>
+        </form>
+      )}
       {["eventName", "organiser", "date"].map((k, i) => (
         <label key={k}>
           {["Bazaar", "Organiser", "Sale date"][i]}
@@ -322,9 +390,15 @@ function Session({ session, save, back }) {
           />
         </label>
       ))}
-      <button className="dark wide" disabled={!s.date} onClick={() => save(s)}>
-        Save details <Check />
-      </button>
+      <div className="actions">
+        <button
+          className="dark wide"
+          disabled={!s.date || (custom && !chosen)}
+          onClick={() => save({ ...s, location: custom ? chosen : s.location })}
+        >
+          Save details <Check />
+        </button>
+      </div>
     </>
   );
 }
@@ -459,22 +533,44 @@ export default function Counter() {
     go(draft.payment ? "Total" : "Customer");
   };
   const showHome = page === "Sale";
+  const focused = stage > 0 || page === "Session";
+  const swipe = useRef(null);
+  useGestures((direction) => {
+    if (busy || document.activeElement?.matches("input,textarea,select"))
+      return;
+    if (page === "Edit") return swipe.current?.(direction);
+    if (page === "Customer" && direction > 0) return next();
+    if (page === "Total" && direction < 0) return go("Customer");
+    const tab = nav.findIndex(
+      ([name]) => name === (page === "InsightsSession" ? "Insights" : page),
+    );
+    if (tab >= 0 && nav[tab + direction]) go(nav[tab + direction][0]);
+  });
+  const places = unique([
+    ...read("tpa-places", []),
+    ...rows.map((r) => r.location),
+  ]).slice(0, 8);
+
   return (
     <>
-      <header>
+      <header className={focused ? "focused" : ""}>
         <div className="shell row">
           <button className="brand quiet" onClick={back}>
             <img src="/petal192.png" alt="" />
             The Petal Archive
           </button>
-          <button className="place" onClick={() => go("Session")}>
+          <button
+            className="place"
+            disabled={focused}
+            onClick={() => go("Session")}
+          >
             <MapPin />
-            {session.location || "Set place"}
-            <ChevronRight />
+            <span>{session.location || "Set place"}</span>
+            {!focused && <ChevronRight />}
           </button>
         </div>
       </header>
-      <nav>
+      <nav aria-label="Sections">
         {nav.map(([name, Icon]) => (
           <button
             key={name}
@@ -491,7 +587,7 @@ export default function Counter() {
           </button>
         ))}
       </nav>
-      <main className="shell">
+      <main className={focused ? "shell focused" : "shell"}>
         {error && <p role="alert">{error}</p>}
         {message && (
           <p role="status">
@@ -611,6 +707,7 @@ export default function Counter() {
                 )}
                 {page === "Edit" && (
                   <Design
+                    swipe={swipe}
                     initial={editor.item}
                     history={history}
                     cancel={() => (editor.index < 0 ? back() : next())}
@@ -618,7 +715,7 @@ export default function Counter() {
                   />
                 )}
                 {page === "Customer" && (
-                  <div className="panel">
+                  <div className="panel profile">
                     <div className="row">
                       <h1>Customer</h1>
                       <button className="quiet" onClick={back}>
@@ -669,13 +766,28 @@ export default function Counter() {
                         .filter(Boolean)
                         .join(" / ") || "Profile skipped"}
                     </small>
-                    {profile("payment", "Payment method", [
-                      "Grab / QR",
-                      "Card",
-                      "Cash",
-                    ])}
+                    <div
+                      className="payment"
+                      role="group"
+                      aria-label="Payment method"
+                    >
+                      {[
+                        ["Grab / QR", QrCode],
+                        ["Card", CreditCard],
+                        ["Cash", Banknote],
+                      ].map(([method, Icon]) => (
+                        <button
+                          key={method}
+                          aria-pressed={draft.payment === method}
+                          onClick={() => patch({ payment: method })}
+                        >
+                          <Icon />
+                          {method}
+                        </button>
+                      ))}
+                    </div>
                     {items.map((x, i) => (
-                      <div className="line" key={i}>
+                      <div className="line piece" key={i}>
                         <div className="row">
                           <b>
                             {i + 1}. {x.category}
@@ -689,7 +801,16 @@ export default function Counter() {
                             </button>
                             <button
                               aria-label="Copy"
-                              onClick={() => patch({ items: [...items, x] })}
+                              onClick={() => {
+                                patch({ items: [...items, x] });
+                                requestAnimationFrame(() =>
+                                  document
+                                    .querySelectorAll(".piece")
+                                    [items.length]?.scrollIntoView({
+                                      block: "center",
+                                    }),
+                                );
+                              }}
                             >
                               <Copy />
                             </button>
@@ -730,7 +851,7 @@ export default function Counter() {
                             }}
                           />
                         </label>
-                        <div className="options quick">
+                        <div className="options quick scrollRow">
                           {unique([
                             ...history
                               .filter((y) => y.category === x.category)
@@ -783,13 +904,18 @@ export default function Counter() {
           </div>
         )}
         {page === "Session" && (
-          <div className="narrow panel">
+          <div className="narrow panel bazaar">
             <Session
+              places={places}
               session={session}
               back={back}
               save={(s) => {
                 const v = { ...s, manualDay: today() };
                 write("tpa-session", v);
+                write(
+                  "tpa-places",
+                  unique([v.location, ...places]).slice(0, 8),
+                );
                 S(v);
                 back();
               }}
