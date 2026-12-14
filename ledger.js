@@ -123,3 +123,21 @@ export function download(rows, json = false) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+
+// A void is final, including when a phone reconnects with an older copy.
+export async function mergeRemote(records) {
+  if (!records.length) return;
+  const conn = await db;
+  return new Promise((resolve, reject) => {
+    const tx = conn.transaction("sales", "readwrite");
+    const store = tx.objectStore("sales");
+    for (const sale of records) {
+      const get = store.get(sale.id);
+      get.onsuccess = () => {
+        if (!get.result || (sale.voided && !get.result.voided)) store.put(sale);
+      };
+    }
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}

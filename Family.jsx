@@ -1,0 +1,263 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Cloud, CloudOff, Loader2, X, RefreshCw, Copy } from "lucide-react";
+import { ledger, mergeRemote } from "./ledger";
+
+const endpoint = "/api/family";
+const storage = "tpa-family-v1";
+const clean = (s) => s.trim().toLowerCase().replace(/[\s-]/g, "");
+const display = (s) => s.match(/.{1,4}/g)?.join("-") || "";
+async function request(body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (!r.ok)
+      throw new Error([401, 403].includes(r.status) ? "code" : "network");
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function call(code, after = 0, changes = []) {
+  return request({ access_code: code, since_rev: after, changes });
+}
+const hex = (bytes) =>
+  Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+async function connect(candidate) {
+  const temp = storage + "-pending";
+  try {
+    await call(candidate);
+    return candidate;
+  } catch (e) {
+    if (e.message !== "code") throw e;
+  }
+  // Save before claiming so a lost response can be retried on the first phone.
+  let secret = localStorage.getItem(temp);
+  if (secret) {
+    try {
+      await call(secret);
+      return secret;
+    } catch (e) {
+      if (e.message !== "code") throw e;
+    }
+  }
+  secret = hex(crypto.getRandomValues(new Uint8Array(16)));
+  localStorage.setItem(temp, secret);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(secret),
+  );
+  if (
+    !(await request({
+      setup_code: candidate,
+      family_hash: hex(new Uint8Array(digest)),
+    }))
+  ) {
+    localStorage.removeItem(temp);
+    throw new Error("code");
+  }
+  return secret;
+}
+const stamp = (r) => (r.voided ? "void" : "sold");
+export default function Family({ rows, reload }) {
+  const [code, setCode] = useState(() => {
+    try {
+      return localStorage.getItem(storage) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [status, setStatus] = useState("Connecting"),
+    [input, I] = useState(""),
+    [message, M] = useState(""),
+    [checking, C] = useState(false);
+  const modal = useRef(),
+    known = useRef(new Map()),
+    cursor = useRef(0),
+    running = useRef(false),
+    again = useRef(false);
+  async function sync() {
+    if (!code) return;
+    if (!navigator.onLine) {
+      setStatus("Offline · saved locally");
+      return;
+    }
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    setStatus("Syncing");
+    try {
+      // Pull first on every launch. A lost browser cache never resets a remote void.
+      async function exchange(batch = []) {
+        let result;
+        do {
+          result = await call(code, cursor.current, batch);
+          batch = [];
+          await mergeRemote(result.records);
+          for (const sale of result.records)
+            known.current.set(sale.id, stamp(sale));
+          cursor.current = result.cursor;
+          if (result.records.length) await reload();
+        } while (result.more);
+      }
+      await exchange();
+      const pending = (await ledger()).filter(
+        (r) => known.current.get(r.id) !== stamp(r),
+      );
+      for (let i = 0; i < pending.length; i += 25)
+        await exchange(pending.slice(i, i + 25));
+      setStatus("Family synced");
+    } catch (e) {
+      setStatus(
+        e.message === "code"
+          ? "Check family code"
+          : "Sync pending · saved locally",
+      );
+    } finally {
+      running.current = false;
+      if (again.current) {
+        again.current = false;
+        sync();
+      }
+    }
+  }
+  useEffect(() => {
+    if (!code) return;
+    const wake = () => {
+      if (!document.hidden) sync();
+    };
+    const interval = setInterval(wake, 30000);
+    window.addEventListener("online", wake);
+    window.addEventListener("offline", wake);
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("offline", wake);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [code]);
+  const revision = rows.length + "-" + rows.filter((r) => r.voided).length;
+  useEffect(() => {
+    sync();
+  }, [code, revision]);
+  async function join(e) {
+    e.preventDefault();
+    const candidate = clean(input);
+    if (!/^[a-f0-9]{32}$/.test(candidate)) {
+      M("Enter the full family code.");
+      return;
+    }
+    C(true);
+    try {
+      const secret = await connect(candidate);
+      localStorage.setItem(storage, secret);
+      localStorage.removeItem(storage + "-pending");
+      setCode(secret);
+      I("");
+      M("");
+      modal.current.close();
+    } catch (err) {
+      M(
+        err.message === "code"
+          ? "Incorrect family code."
+          : "Connection failed. Your records are still on this device.",
+      );
+    } finally {
+      C(false);
+    }
+  }
+  const ok = status === "Family synced";
+  const loading = code && ["Connecting", "Syncing"].includes(status);
+  const Icon = loading ? Loader2 : !code || ok ? Cloud : CloudOff;
+  return (
+    <>
+      <button
+        className="family"
+        onClick={() => {
+          M("");
+          modal.current.showModal();
+        }}
+      >
+        <Icon className={loading ? "spin" : ""} />
+        {code ? status : "Connect family sync"}
+      </button>
+      <dialog ref={modal} className="pair" aria-label="Family sync">
+        <div className="row">
+          <h2>Family sync</h2>
+          <button
+            className="quiet close"
+            aria-label="Close"
+            onClick={() => modal.current.close()}
+          >
+            <X />
+          </button>
+        </div>
+        {!code || status === "Check family code" ? (
+          <form onSubmit={join}>
+            <p>
+              Use the one-time setup code on the first phone. For additional
+              phones, copy the family code from a connected device. This adds
+              existing sales on this phone to the family ledger.
+            </p>
+            <label>
+              Setup or family code
+              <input
+                autoComplete="off"
+                spellCheck="false"
+                type="password"
+                placeholder="Paste the code"
+                value={input}
+                onChange={(e) => I(e.target.value)}
+              />
+            </label>
+            <button className="dark wide" disabled={!input.trim() || checking}>
+              {checking ? "Checking…" : "Connect and sync"}
+            </button>
+          </form>
+        ) : (
+          <>
+            <p>
+              {status}. Sales save locally first. Shared updates arrive every 30
+              seconds while the app is open.
+            </p>
+            <button className="dark wide" onClick={sync} disabled={loading}>
+              <RefreshCw />
+              Sync now
+            </button>
+            <details>
+              <summary>Connect another phone</summary>
+              <p>
+                Anyone with this code can view, add and void sales. Share only
+                with trusted family members.
+              </p>
+              <code>{display(code)}</code>
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(display(code));
+                    M("Code copied");
+                  } catch {
+                    M("Select the code above to copy it.");
+                  }
+                }}
+              >
+                <Copy />
+                Copy code
+              </button>
+            </details>
+          </>
+        )}
+        {message && <p role="status">{message}</p>}
+      </dialog>
+    </>
+  );
+}

@@ -12,7 +12,6 @@ import {
   Trash2,
   Plus,
   Pencil,
-  Smartphone,
   X,
   ArrowUpRight,
   QrCode,
@@ -20,6 +19,7 @@ import {
   Banknote,
   RotateCcw,
 } from "lucide-react";
+import Family from "./Family";
 import { useGestures } from "./gestures";
 import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
@@ -536,7 +536,11 @@ export default function Counter() {
   const focused = stage > 0 || page === "Session";
   const swipe = useRef(null);
   useGestures((direction) => {
-    if (busy || document.activeElement?.matches("input,textarea,select"))
+    if (
+      document.querySelector("dialog[open]") ||
+      busy ||
+      document.activeElement?.matches("input,textarea,select")
+    )
       return;
     if (page === "Edit") return swipe.current?.(direction);
     if (page === "Customer" && direction > 0) return next();
@@ -949,8 +953,12 @@ export default function Counter() {
             {...{ rows, session, date, reload }}
           />
         )}
-        <div className="foot">
-          <Smartphone /> Sales saved on this device only
+        <div
+          className={
+            "foot" + (page.startsWith("Insights") ? " onInsights" : "")
+          }
+        >
+          <Family rows={rows} reload={reload} />
         </div>
       </main>
     </>

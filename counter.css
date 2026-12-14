@@ -1352,3 +1352,63 @@ main.focused .foot {
     display: none;
   }
 }
+main.shell {
+  display: flex;
+  flex-direction: column;
+}
+main.shell > * {
+  flex-shrink: 0;
+}
+.foot.onInsights {
+  order: -1;
+  margin: 0 0 12px;
+  justify-content: flex-start;
+}
+.foot {
+  margin-top: 15px;
+}
+.family {
+  border-radius: 24px;
+  color: var(--dark);
+  font-size: 13px;
+  gap: 7px;
+}
+.family svg {
+  width: 17px;
+  height: 17px;
+}
+.pair {
+  width: min(400px, calc(100% - 26px));
+  color: var(--ink);
+  border: none;
+  border-radius: 22px;
+  padding: 18px 20px 24px;
+  max-height: 90dvh;
+}
+.pair::backdrop {
+  background: #10261fb0;
+}
+.pair form {
+  display: block;
+}
+.pair input {
+  margin: 8px 0 10px;
+}
+.pair summary {
+  margin-top: 10px;
+}
+.pair code {
+  display: block;
+  user-select: all;
+  font-size: 16px;
+  margin: 8px 0 14px;
+  overflow-wrap: anywhere;
+}
+.spin {
+  animation: spin 1.5s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
