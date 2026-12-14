@@ -1,4 +1,5 @@
 import { pieces, upsell, split } from "./pieces";
+import Comparison, { keyFor, normalized } from "./Comparison";
 import { sample } from "./sample";
 import React, { useState } from "react";
 import {
@@ -13,10 +14,15 @@ import {
 import { rm, sum, describe, download, ledger, read, revise } from "./ledger";
 import { Bloom } from "./Motifs";
 export const inSession = (r, s, date) =>
-  r.date === date &&
-  ["location", "eventName", "organiser"].every(
-    (k) => (r[k] || "") === (s[k] || ""),
-  );
+  r.date === date && keyFor(r) === keyFor(s);
+function filterOptions(rows, k) {
+  const choices = new Map();
+  for (const row of rows) {
+    const key = normalized(row[k]);
+    if (key && !choices.has(key)) choices.set(key, row[k].trim());
+  }
+  return [...choices];
+}
 const pct = (n, d) => Math.round((n * 100) / (d || 1)) + "%";
 const palette = [
   "#156550",
@@ -155,7 +161,7 @@ const product = {
   Letter: "letter",
   "Add-ons": "extras",
 };
-function Charts({ sales }) {
+function Charts({ sales, comparison = sales, session, history }) {
   const [field, F] = useState("Category"),
     [rev, V] = useState(false),
     [segment, G] = useState("age");
@@ -181,11 +187,16 @@ function Charts({ sales }) {
     extras ? (x) => x.category : get,
     rev ? (i) => i.cents : () => 1,
   );
-  const groups = tally(
-    sales,
-    (x) =>
-      ({ M: "Male", F: "Female" })[x[segment]] || x[segment] || "Unrecorded",
-  );
+  const labels = new Map();
+  const groups = tally(sales, (x) => {
+    const raw = (x[segment] || "").trim().replace(/\s+/g, " ");
+    if (!raw) return "Unrecorded";
+    if (segment === "gender")
+      return raw === "M" ? "Male" : raw === "F" ? "Female" : raw;
+    const key = raw.toLowerCase();
+    if (!labels.has(key)) labels.set(key, raw);
+    return labels.get(key);
+  });
   const hours = tally(sales, (r) => String(hour(r))),
     peak = Number(hours[0][0]),
     start = Math.min(...hours.map(([h]) => Number(h))),
@@ -211,6 +222,12 @@ function Charts({ sales }) {
     <div className="charts">
       <Summary rows={sales} title="Total revenue" subtitle="Sales overview" />
       <Upsell sales={sales} />
+      <Comparison
+        key={history ? "session" : "all"}
+        sales={comparison}
+        session={session}
+        history={history}
+      />
       <article className="note">
         <h2>
           <Lightbulb />
@@ -336,7 +353,7 @@ function Charts({ sales }) {
           >
             <option value="age">Age</option>
             <option value="gender">Gender</option>
-            <option value="race">Ethnicity</option>
+            <option value="race">Background</option>
           </select>
         </div>
         <Bars data={groups} total={sales.length} />
@@ -387,7 +404,9 @@ function Paper({ rows }) {
                 pieces(r.items).map((x, i, all) => (
                   <tr key={r.id + "-" + i}>
                     {[
-                      (x.addon ? "＋ " : "") + x.category+(x.parent?" → "+x.parent:""),
+                      (x.addon ? "＋ " : "") +
+                        x.category +
+                        (x.parent ? " → " + x.parent : ""),
                       x.chain,
                       x.style,
                       x.shape,
@@ -464,8 +483,8 @@ export default function Reports({
   const filtered = rows.filter((r) =>
     scope === "Session"
       ? inSession(r, session, date)
-      : (!place || r.location === place) &&
-        (!bazaar || r.eventName === bazaar) &&
+      : (!place || normalized(r.location) === place) &&
+        (!bazaar || normalized(r.eventName) === bazaar) &&
         (!from || r.date >= from) &&
         (!to || r.date <= to),
   );
@@ -543,11 +562,11 @@ export default function Reports({
                   {t}
                   <select value={v} onChange={(e) => set(e.target.value)}>
                     <option value="">All</option>
-                    {[...new Set(rows.map((x) => x[k]).filter(Boolean))].map(
-                      (x) => (
-                        <option key={x}>{x}</option>
-                      ),
-                    )}
+                    {filterOptions(rows, k).map(([key, x]) => (
+                      <option key={key} value={key}>
+                        {x}
+                      </option>
+                    ))}
                   </select>
                 </label>
               ))}
@@ -584,7 +603,12 @@ export default function Reports({
       </div>
       {!manage &&
         (sales.length ? (
-          <Charts sales={sales} />
+          <Charts
+            sales={sales}
+            comparison={scope === "Session" ? rows : sales}
+            session={session}
+            history={scope === "Session"}
+          />
         ) : (
           <article className="empty">
             <BarChart3 />
@@ -605,6 +629,9 @@ export default function Reports({
             </button>
           </article>
         ))}
+      {!manage && scope === "Session" && !sales.length && (
+        <Comparison sales={rows} session={session} history />
+      )}
       <article className="ledger">
         <div className="row">
           <h2>
@@ -700,11 +727,19 @@ function Receipt({ items }) {
       {items.map((x, i) => (
         <div key={i}>
           {split(x).map((part, j) => (
-            <div key={j} className={"billRow " + (part.addon ? "attached" : "")}>
+            <div
+              key={j}
+              className={"billRow " + (part.addon ? "attached" : "")}
+            >
               <span>
-                {part.addon ? "＋ " : u.count?(i+1)+". ":""}
+                {part.addon ? "＋ " : u.count ? i + 1 + ". " : ""}
                 {part.category}
-                {part.parentId&&<small>For {items.findIndex(m=>m.lineId===part.parentId)+1}. {items.find(m=>m.lineId===part.parentId)?.category}</small>}
+                {part.parentId && (
+                  <small>
+                    For {items.findIndex((m) => m.lineId === part.parentId) + 1}
+                    . {items.find((m) => m.lineId === part.parentId)?.category}
+                  </small>
+                )}
                 {!j && <small>{describe(part)}</small>}
                 {part.unallocated && <small>Includes unpriced extras</small>}
               </span>
@@ -740,19 +775,35 @@ function Upsell({ sales }) {
   const withExtra = sales.filter((s) => upsell(s.items).count > 0).length;
 
   const unknown = u.count > 0 && u.unpriced === u.count;
-  const total=sum(sales.flatMap(s=>s.items))
-  const byType=tally(u.addons,x=>x.category)
-  const byParent=tally(sales.flatMap(s=>pieces(s.items)).filter(x=>x.addon&&x.cents>0),x=>x.parent?x.parent+" → "+x.category:"Unlinked · "+x.category,x=>x.cents)
-  const paidOrders=sales.filter(s=>upsell(s.items).paid>0).length
+  const total = sum(sales.flatMap((s) => s.items));
+  const byType = tally(u.addons, (x) => x.category);
+  const byParent = tally(
+    sales.flatMap((s) => pieces(s.items)).filter((x) => x.addon && x.cents > 0),
+    (x) =>
+      x.parent ? x.parent + " → " + x.category : "Unlinked · " + x.category,
+    (x) => x.cents,
+  );
+  const paidOrders = sales.filter((s) => upsell(s.items).paid > 0).length;
 
   return (
     <article className="upsell">
       <h2>Add-ons & upselling</h2>
       <div className="upRevenue">
-        <div className="row"><span>Main items</span><b>{rm(total-u.revenue)}</b></div>
-        <div className="row"><span>Add-on revenue</span><b>{unknown?"Unknown":rm(u.revenue)}</b></div>
-        <div className="row"><span>Total revenue</span><b>{rm(total)}</b></div>
-        {u.revenue>0&&<small>Add-ons account for {pct(u.revenue,total)} of revenue.</small>}
+        <div className="row">
+          <span>Main items</span>
+          <b>{rm(total - u.revenue)}</b>
+        </div>
+        <div className="row">
+          <span>Add-on revenue</span>
+          <b>{unknown ? "Unknown" : rm(u.revenue)}</b>
+        </div>
+        <div className="row">
+          <span>Total revenue</span>
+          <b>{rm(total)}</b>
+        </div>
+        {u.revenue > 0 && (
+          <small>Add-ons account for {pct(u.revenue, total)} of revenue.</small>
+        )}
       </div>
       <div className="upMetrics">
         {[
@@ -788,7 +839,14 @@ function Upsell({ sales }) {
           price. Revenue stays with the main piece until you edit the sale.
         </small>
       )}
-      {byParent.length>0&&<details open><summary>Upsell by pairing <ChevronDown/></summary><Bars data={byParent} total={u.revenue} format={rm}/></details>}
+      {byParent.length > 0 && (
+        <details open>
+          <summary>
+            Upsell by pairing <ChevronDown />
+          </summary>
+          <Bars data={byParent} total={u.revenue} format={rm} />
+        </details>
+      )}
       {u.count > 0 && (
         <details>
           <summary>
@@ -798,8 +856,8 @@ function Upsell({ sales }) {
         </details>
       )}
       <small>
-        Each checkout counts as one customer visit. Averages include visits without
-        add-ons.
+        Each checkout counts as one customer visit. Averages include visits
+        without add-ons.
       </small>
     </article>
   );

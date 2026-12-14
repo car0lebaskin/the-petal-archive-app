@@ -35,7 +35,7 @@ with sync_playwright() as pw:
   assert not p.evaluate("document.body.dataset.edge")
  for w in [320,360,390,430]:
   p.set_viewport_size({'width':w,'height':760})
-  tap('Bazaar','New place')
+  p.locator('header .place').tap();tap('New place')
   place='The Starling Damansara Utama Atrium '+str(w)
   p.get_by_placeholder('Place name').fill(place)
   use=p.get_by_role('button',name='Use',exact=True)
@@ -44,7 +44,7 @@ with sync_playwright() as pw:
   tap('Use','Save details')
   assert p.locator('.place').inner_text()==place
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
- tap('Bazaar','The Campus','Save details')
+ p.locator('header .place').tap();tap('The Campus','Save details')
  swipe(-165)
  assert p.get_by_role('heading',name='Insights',exact=True).is_visible()
  swipe(-165)

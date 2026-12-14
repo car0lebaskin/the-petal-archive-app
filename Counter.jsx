@@ -1,5 +1,13 @@
-import { editable,complete,upsell,isExtra,newLine,grouped,duplicate } from "./pieces";
-import Extras,{AddTypes,Parent} from "./Extras";
+import {
+  editable,
+  complete,
+  upsell,
+  isExtra,
+  newLine,
+  grouped,
+  duplicate,
+} from "./pieces";
+import Extras, { AddTypes, Parent } from "./Extras";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ChevronRight,
@@ -29,6 +37,52 @@ import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
 import Reports, { inSession, Summary } from "./Reports";
 import { Jewel } from "./Motifs";
+const backgrounds = [
+  "Chinese",
+  "Malay",
+  "Indian",
+  "Japanese",
+  "Korean",
+  "White",
+  "Other",
+];
+const clean = (v) => v.trim().replace(/\s+/g, " ");
+function Background({ value, rows, on }) {
+  const choices = new Map();
+  for (const name of [
+    ...backgrounds,
+    value,
+    ...rows.filter((r) => !r.voided).map((r) => r.race),
+  ]) {
+    if (!name) continue;
+    const label = clean(name),
+      key = label.toLowerCase();
+    if (label && !choices.has(key)) choices.set(key, label);
+  }
+  const [more, expand] = useState(false);
+  const selected = choices.get(clean(value || "").toLowerCase());
+  const options = [...choices.values()];
+  const visible = more
+    ? options
+    : [...new Set([...options.slice(0, 8), ...(selected ? [selected] : [])])];
+  return (
+    <>
+      <Choices
+        title="Background"
+        values={visible}
+        value={selected}
+        background
+        custom
+        on={(v) => on(choices.get(clean(v).toLowerCase()) || clean(v))}
+      />
+      {options.length > visible.length || more ? (
+        <button className="quiet" onClick={() => expand(!more)}>
+          {more ? "Show fewer" : "All backgrounds"}
+        </button>
+      ) : null}
+    </>
+  );
+}
 const blank = () => ({ items: [], id: crypto.randomUUID() });
 const unique = (a) => [...new Set(a.filter((x) => x && x !== "Others"))];
 const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
@@ -43,7 +97,15 @@ const colors = {
   Clover: "#6e9576",
   Multi: "linear-gradient(125deg,#ee9282,#ffc763,#69b8c1)",
 };
-function Choices({ title, value, values, on, custom = false, letter = false }) {
+function Choices({
+  title,
+  value,
+  values,
+  on,
+  custom = false,
+  letter = false,
+  background = false,
+}) {
   const [other, O] = useState(false);
   return (
     <section className="group">
@@ -55,14 +117,16 @@ function Choices({ title, value, values, on, custom = false, letter = false }) {
             aria-pressed={value === v}
             onClick={() => on(value === v ? "" : v)}
           >
-            {colors[v] && <i style={{ background: colors[v] }} />}
+            {!background && colors[v] && (
+              <i style={{ background: colors[v] }} />
+            )}
             {v}
           </button>
         ))}
         {custom && (
-          <button onClick={() => O(!other)}>
+          <button aria-expanded={other} onClick={() => O(!other)}>
             <Plus />
-            Other
+            {background ? "New" : "Other"}
           </button>
         )}
       </div>
@@ -91,15 +155,14 @@ function Choices({ title, value, values, on, custom = false, letter = false }) {
     </section>
   );
 }
-function Design({ initial, items,history,save,cancel,swipe }) {
+function Design({ initial, items, history, save, cancel, swipe }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
-
     rail = useRef();
   const c = x.category;
-  const mainOptions=items.filter(m=>m.lineId!==x.lineId&&!isExtra(m))
-  const children=items.filter(y=>y.parentId===x.lineId)
-  const linkStyle=mainOptions.length&&!children.length&&!initial.parentId
+  const mainOptions = items.filter((m) => m.lineId !== x.lineId && !isExtra(m));
+  const children = items.filter((y) => y.parentId === x.lineId);
+  const linkStyle = mainOptions.length && !children.length && !initial.parentId;
 
   const fields = [
     ...(["Necklace", "Bracelet", "Chain"].includes(c)
@@ -116,9 +179,8 @@ function Design({ initial, items,history,save,cancel,swipe }) {
           ]),
         ]
       : []),
-    ...(!(initial.parentId&&c==="Pendant")&&["Earring", "Ring", "Bangle", "Charm", "Pendant", "Bracelet"].includes(
-      c,
-    )
+    ...(!(initial.parentId && c === "Pendant") &&
+    ["Earring", "Ring", "Bangle", "Charm", "Pendant", "Bracelet"].includes(c)
       ? [
           opt(
             "style",
@@ -128,8 +190,14 @@ function Design({ initial, items,history,save,cancel,swipe }) {
               Earring: ["Stud", "Hoop", "Hook", "Dangle"],
               Bangle: ["Curb", "Open link"],
               Bracelet: ["Slider", "Toggle", "Plain"],
-              Charm: [...(linkStyle?["Add-on"]:[]),"Letter","Floral","STG PDP","Plain"],
-              Pendant: linkStyle?["Add-on","Standalone"]:["Standalone"],
+              Charm: [
+                ...(linkStyle ? ["Add-on"] : []),
+                "Letter",
+                "Floral",
+                "STG PDP",
+                "Plain",
+              ],
+              Pendant: linkStyle ? ["Add-on", "Standalone"] : ["Standalone"],
             }[c],
           ),
         ]
@@ -158,7 +226,7 @@ function Design({ initial, items,history,save,cancel,swipe }) {
           opt("base", "Base", [...C.BASE_OPTIONS, "P", "C"]),
           opt("finish", "Flower / letter", []),
         ]),
-    ...(!initial.parentId?[opt("extras","Add-ons",[])]:[]),
+    ...(!initial.parentId ? [opt("extras", "Add-ons", [])] : []),
   ];
   const [k, title, values] = fields[step],
     last = step === fields.length - 1;
@@ -183,14 +251,19 @@ function Design({ initial, items,history,save,cancel,swipe }) {
     };
   }, [step, fields.length, swipe]);
   const next = () => (last ? save(x) : T(step + 1));
-  function choose(v){
-    const y={...x,[k]:v}
-    if(k==='style'&&linkStyle&&v==='Add-on'){
-      y.addOn=true;y.style='';y.parentId=mainOptions.at(-1).lineId
+  function choose(v) {
+    const y = { ...x, [k]: v };
+    if (k === "style" && linkStyle && v === "Add-on") {
+      y.addOn = true;
+      y.style = "";
+      y.parentId = mainOptions.at(-1).lineId;
     }
-    if(last&&v){save(y);return}
-    S(y)
-    if(v)T(step+1)
+    if (last && v) {
+      save(y);
+      return;
+    }
+    S(y);
+    if (v) T(step + 1);
   }
   const finish = x.series === "Alphabet";
   const color = (
@@ -230,7 +303,8 @@ function Design({ initial, items,history,save,cancel,swipe }) {
           <X />
         </button>
       </div>
-      {x.parentId&&<Parent x={x} items={items}/>}<div className="sequence">
+      {x.parentId && <Parent x={x} items={items} />}
+      <div className="sequence">
         <span>
           {step + 1} of {fields.length}
         </span>
@@ -242,7 +316,6 @@ function Design({ initial, items,history,save,cancel,swipe }) {
             key={key}
             aria-current={step === i ? "step" : undefined}
             onClick={() => {
-
               T(i);
             }}
           >
@@ -263,13 +336,27 @@ function Design({ initial, items,history,save,cancel,swipe }) {
             {finish ? letter : color}
             {finish ? color : letter}
           </>
-        ) : k==="extras" ? (
-          isExtra(x)?<><h2>Linked item</h2><Parent x={x} items={items}/></>:<>
-            <h2>Add to this {c.toLowerCase()}</h2>
-            <p>Choose an extra piece to price separately, or continue without one.</p>
-            {children.map(y=><p key={y.lineId}>{y.category} · {describe(y)}</p>)}
-            <AddTypes choose={cat=>save(x,cat)}/>
-          </>
+        ) : k === "extras" ? (
+          isExtra(x) ? (
+            <>
+              <h2>Linked item</h2>
+              <Parent x={x} items={items} />
+            </>
+          ) : (
+            <>
+              <h2>Add to this {c.toLowerCase()}</h2>
+              <p>
+                Choose an extra piece to price separately, or continue without
+                one.
+              </p>
+              {children.map((y) => (
+                <p key={y.lineId}>
+                  {y.category} · {describe(y)}
+                </p>
+              ))}
+              <AddTypes choose={(cat) => save(x, cat)} />
+            </>
+          )
         ) : (
           <Choices
             title={title}
@@ -277,7 +364,14 @@ function Design({ initial, items,history,save,cancel,swipe }) {
               ...values,
               x[k],
               ...history
-                .filter((a) => a.category === c&&!(k==="style"&&["Standalone","Add-on"].includes(a.style)))
+                .filter(
+                  (a) =>
+                    a.category === c &&
+                    !(
+                      k === "style" &&
+                      ["Standalone", "Add-on"].includes(a.style)
+                    ),
+                )
                 .map((a) => a[k])
                 .slice(0, 20),
             ])}
@@ -290,7 +384,9 @@ function Design({ initial, items,history,save,cancel,swipe }) {
       <div className="actions">
         <button className="dark" onClick={next}>
           {last
-            ? (initial.parentId?"Done":"Continue")
+            ? initial.parentId
+              ? "Done"
+              : "Continue"
             : k === "finish"
               ? "Next"
               : x[k]
@@ -395,7 +491,10 @@ const nav = [
   ["Prices", BookOpen],
 ];
 export default function Counter() {
-  const [draft, set] = useState(()=>{const d=read("tpa-draft",blank());return {...d,items:editable(d.items)}});
+  const [draft, set] = useState(() => {
+    const d = read("tpa-draft", blank());
+    return { ...d, items: editable(d.items) };
+  });
   const [session, S] = useState(() => {
     const old = read("petal_archive_v18", {});
     return read("tpa-session", {
@@ -470,7 +569,7 @@ export default function Counter() {
       !confirm("Discard the unfinished basket and edit this sale?")
     )
       return;
-    const correction = { ...r,items:editable(r.items),editing:stamp(r) };
+    const correction = { ...r, items: editable(r.items), editing: stamp(r) };
     write("tpa-draft", correction);
     set(correction);
     go("Total");
@@ -520,7 +619,8 @@ export default function Counter() {
     .filter((r) => !r.voided)
     .slice(0, 80)
     .flatMap((r) => r.items);
-  const recent = history.filter(x=>!isExtra(x)&&!x.extras.length)
+  const recent = history
+    .filter((x) => !isExtra(x) && !x.extras.length)
     .filter(
       (x, i, list) =>
         list.findIndex(
@@ -528,13 +628,12 @@ export default function Counter() {
             x.category === y.category &&
             describe(y) === describe(x) &&
             x.cents === y.cents &&
-
             x.addOn === y.addOn,
         ) === i,
     )
     .slice(0, 6);
-  const edit = (item, index = -1, returnTo=page) => {
-    E({ item, index,returnTo });
+  const edit = (item, index = -1, returnTo = page) => {
+    E({ item, index, returnTo });
     go("Edit");
   };
   const date =
@@ -605,32 +704,81 @@ export default function Counter() {
       on={(v) => patch({ [k]: v })}
     />
   );
-  function openItem(i,category) {
-    const a=items.slice()
-    a[editor.index<0?a.length:editor.index]=i
-    patch({items:grouped(a)})
-    const dest=editor.returnTo==='Total'||draft.payment?'Total':'Customer'
-    if(category){edit(newLine(category,i.lineId),-1,dest);return}
-    go(dest)
+  function openItem(i, category) {
+    const a = items.slice();
+    a[editor.index < 0 ? a.length : editor.index] = i;
+    patch({ items: grouped(a) });
+    const dest =
+      editor.returnTo === "Total" || draft.payment ? "Total" : "Customer";
+    if (category) {
+      edit(newLine(category, i.lineId), -1, dest);
+      return;
+    }
+    go(dest);
   }
-  function removeLine(i){
-    const parent=items[i],children=items.filter(y=>y.parentId===parent.lineId)
-    if(children.length&&!confirm('Remove '+parent.category+' and its '+children.length+' linked add-on(s)?'))return
-    const left=items.filter(y=>y!==parent&&y.parentId!==parent.lineId)
-    if(!left.length&&!editing){resetDraft();back();return}
-    patch({items:left})
-    if(!left.length)back()
+  function removeLine(i) {
+    const parent = items[i],
+      children = items.filter((y) => y.parentId === parent.lineId);
+    if (
+      children.length &&
+      !confirm(
+        "Remove " +
+          parent.category +
+          " and its " +
+          children.length +
+          " linked add-on(s)?",
+      )
+    )
+      return false;
+    const left = items.filter(
+      (y) => y !== parent && y.parentId !== parent.lineId,
+    );
+    if (!left.length && !editing) {
+      resetDraft();
+      back();
+      return;
+    }
+    patch({ items: left });
+    if (!left.length) back();
   }
-  function reparent(x,id){
-    const changed={...x,parentId:id||undefined,addOn:!!id,style:x.style==='Add-on'||x.style==='Standalone'?'':x.style}
-    patch({items:grouped(items.map(y=>y===x?changed:y))})
+  function reparent(x, id) {
+    const changed = {
+      ...x,
+      parentId: id || undefined,
+      addOn: !!id,
+      style: x.style === "Add-on" || x.style === "Standalone" ? "" : x.style,
+    };
+    patch({ items: grouped(items.map((y) => (y === x ? changed : y))) });
   }
   const saleStats = upsell(items);
   const valid = total > 0 && items.every(complete);
   const stage = ["Sale", "Edit", "Customer", "Total"].indexOf(page);
   const next = () => go("Total");
+  const [repeatId, markRepeat] = useState(null);
+  const repeated = items.findIndex((x) => x.lineId === repeatId);
+  const undoRepeat =
+    repeated < 0 ? null : (
+      <div className="row undoRepeat">
+        <span>
+          {items[repeated].category} · {rm(items[repeated].cents)}
+        </span>
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (removeLine(repeated) === false) return;
+            markRepeat(null);
+            back();
+          }}
+        >
+          <RotateCcw />
+          Undo repeat
+        </button>
+      </div>
+    );
   const add = (x) => {
-    patch({items:[...items,{...x,lineId:crypto.randomUUID()}]});
+    const lineId = crypto.randomUUID();
+    markRepeat(lineId);
+    patch({ items: [...items, { ...x, lineId }] });
     go(draft.payment ? "Total" : "Customer");
   };
   const showHome = page === "Sale";
@@ -644,7 +792,7 @@ export default function Counter() {
     )
       return;
     if (page === "Edit") return swipe.current?.(direction);
-    if (page === "Customer" && direction > 0) return next();
+    if (page === "Customer") return direction > 0 ? next() : back();
     if (page === "Total" && direction < 0) return go("Customer");
     const tab = nav.findIndex(
       ([name]) => name === (page === "InsightsSession" ? "Insights" : page),
@@ -826,22 +974,21 @@ export default function Counter() {
                   <>
                     <div className="row">
                       <h1>{items.length ? "Add item" : "New sale"}</h1>
-                      <button
-                        className="quiet sub"
-                        onClick={() => go("Session")}
-                      >
-                        <Pencil />
-                        Bazaar
-                      </button>
+                      {items.length > 0 && !editing && (
+                        <button
+                          className="quiet sub"
+                          onClick={() => {
+                            if (confirm("Discard this unfinished basket?"))
+                              resetDraft();
+                          }}
+                        >
+                          Discard basket
+                        </button>
+                      )}
                     </div>
                     <div className="grid">
                       {C.MAIN_ITEMS.map((c, i) => (
-                        <button
-                          key={c}
-                          onClick={() =>
-                            edit(newLine(c))
-                          }
-                        >
+                        <button key={c} onClick={() => edit(newLine(c))}>
                           <Jewel i={i} />
                           {c}
                         </button>
@@ -872,11 +1019,13 @@ export default function Counter() {
                   </>
                 )}
                 {page === "Edit" && (
-                  <Design key={editor.item.lineId} items={items}
+                  <Design
+                    key={editor.item.lineId}
+                    items={items}
                     swipe={swipe}
                     initial={editor.item}
                     history={history}
-                    cancel={()=>go(editor.returnTo)}
+                    cancel={() => go(editor.returnTo)}
                     save={openItem}
                   />
                 )}
@@ -889,14 +1038,14 @@ export default function Counter() {
                         Add item
                       </button>
                     </div>
+                    {undoRepeat}
                     <small>One profile per sale · Optional</small>
                     {profile("gender", "Gender", ["F", "M"])}
-                    {profile("race", "Ethnicity", [
-                      "Chinese",
-                      "Malay",
-                      "Indian",
-                      "Other",
-                    ])}
+                    <Background
+                      value={draft.race}
+                      rows={rows}
+                      on={(race) => patch({ race })}
+                    />
                     {profile("age", "Age", [
                       "10s",
                       "20s",
@@ -927,6 +1076,7 @@ export default function Counter() {
                         Customer
                       </button>
                     </div>
+                    {undoRepeat}
                     <small>
                       {[draft.gender, draft.race, draft.age]
                         .filter(Boolean)
@@ -974,7 +1124,10 @@ export default function Counter() {
                       ))}
                     </div>
                     {items.map((x, i) => (
-                      <div className={"line piece"+(isExtra(x)?" linked":"")} key={x.lineId}>
+                      <div
+                        className={"line piece" + (isExtra(x) ? " linked" : "")}
+                        key={x.lineId}
+                      >
                         <div className="row">
                           <b>
                             {i + 1}. {x.category}
@@ -989,7 +1142,7 @@ export default function Counter() {
                             <button
                               aria-label="Copy"
                               onClick={() => {
-                                patch({items:duplicate(items,x)});
+                                patch({ items: duplicate(items, x) });
                                 requestAnimationFrame(() =>
                                   document
                                     .querySelectorAll(".piece")
@@ -1003,15 +1156,20 @@ export default function Counter() {
                             </button>
                             <button
                               aria-label="Remove"
-                              onClick={()=>removeLine(i)}
+                              onClick={() => removeLine(i)}
                             >
                               <Trash2 />
                             </button>
                           </div>
                         </div>
                         <small>{describe(x)}</small>
-                        {x.parentId&&<Parent x={x} items={items}/>}
-                        {x.unknown&&<small>Historical price unknown. Setting an amount adds it to the total. Adjust the main price if needed.</small>}
+                        {x.parentId && <Parent x={x} items={items} />}
+                        {x.unknown && (
+                          <small>
+                            Historical price unknown. Setting an amount adds it
+                            to the total. Adjust the main price if needed.
+                          </small>
+                        )}
                         <label className="money">
                           RM
                           <input
@@ -1023,7 +1181,8 @@ export default function Counter() {
                               let price = e.target.value.replace(",", ".");
                               if (/^\d{0,6}(\.\d{0,2})?$/.test(price))
                                 update(i, {
-                                  price,unknown:false,
+                                  price,
+                                  unknown: false,
                                   cents:
                                     Math.round(Number(price || 0) * 100) || 0,
                                 });
@@ -1032,9 +1191,15 @@ export default function Counter() {
                         </label>
                         <div className="options quick scrollRow">
                           {unique([
-                            ...(x.parentId?["0"]:[]),
+                            ...(x.parentId ? ["0"] : []),
                             ...history
-                              .filter((y) => y.category === x.category&&isExtra(y)===isExtra(x)&&!y.extras.length&&y.cents>0)
+                              .filter(
+                                (y) =>
+                                  y.category === x.category &&
+                                  isExtra(y) === isExtra(x) &&
+                                  !y.extras.length &&
+                                  y.cents > 0,
+                              )
                               .map((y) => String(y.cents / 100))
                               .slice(0, 2),
                             ...({
@@ -1052,16 +1217,24 @@ export default function Counter() {
                               aria-pressed={x.price === n}
                               onClick={() =>
                                 update(i, {
-                                  price: n,unknown:false,
+                                  price: n,
+                                  unknown: false,
                                   cents: Math.round(Number(n) * 100),
                                 })
                               }
                             >
-                              {n==="0"?"Free":n}
+                              {n === "0" ? "Free" : n}
                             </button>
                           ))}
                         </div>
-                        <Extras x={x} items={items} attach={c=>edit(newLine(c,x.lineId),-1,'Total')} link={id=>reparent(x,id)}/>
+                        <Extras
+                          x={x}
+                          items={items}
+                          attach={(c) =>
+                            edit(newLine(c, x.lineId), -1, "Total")
+                          }
+                          link={(id) => reparent(x, id)}
+                        />
                       </div>
                     ))}
                     {saleStats.count > 0 && (
