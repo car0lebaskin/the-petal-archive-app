@@ -7,6 +7,7 @@ import {
   grouped,
   duplicate,
 } from "./pieces";
+import { ChoiceButton, RestoreChoices, useChoiceEdit } from "./ChoiceEdit";
 import Extras, { ItemTypes, Parent } from "./Extras";
 import React, { useEffect, useState, useRef } from "react";
 import {
@@ -104,37 +105,44 @@ function Choices({
   custom = false,
   letter = false,
   background = false,
+  manager,
 }) {
   const [other, O] = useState(false);
+  const list = manager ? manager.options(values, value) : values;
+  const editing = manager?.editing;
   return (
     <section className="group">
       <h3>{title}</h3>
       <div className={"options " + (letter ? "letters" : "")}>
-        {values.map((v) => (
-          <button
+        {list.map((v) => (
+          <ChoiceButton
             key={v}
-            aria-pressed={value === v}
-            onClick={() => on(value === v ? "" : v)}
+            name={v}
+            title={title}
+            selected={value === v}
+            manager={manager}
+            pick={() => on(value === v ? "" : v)}
           >
             {!background && colors[v] && (
               <i style={{ background: colors[v] }} />
             )}
             {v}
-          </button>
+          </ChoiceButton>
         ))}
-        {custom && (
+        {custom && !editing && (
           <button aria-expanded={other} onClick={() => O(!other)}>
             <Plus />
             {background ? "New" : "Other"}
           </button>
         )}
       </div>
-      {other && (
+      <RestoreChoices manager={manager} title={title} />
+      {!editing && other && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const v = e.currentTarget.other.value.trim();
-            if (v) {
+            if (v && (!manager || manager.use(v))) {
               O(false);
               on(v);
             }
@@ -159,6 +167,9 @@ function Design({ initial, items, history, save, cancel, swipe }) {
     [step, T] = useState(0),
     rail = useRef();
   const c = x.category;
+  const choices = useChoiceEdit(c, step, (key) =>
+    S((prev) => ({ ...prev, [key]: "" })),
+  );
   const fields = [
     ...(["Necklace", "Bracelet", "Chain"].includes(c)
       ? [
@@ -228,14 +239,14 @@ function Design({ initial, items, history, save, cancel, swipe }) {
   }, [step]);
   useEffect(() => {
     swipe.current = (direction) => {
-      if (document.querySelector(".editor form")) return;
+      if (choices.editing || document.querySelector(".editor form")) return;
       const i = step + direction;
       if (i >= 0 && i < fields.length) T(i);
     };
     return () => {
       swipe.current = null;
     };
-  }, [step, fields.length, swipe]);
+  }, [step, fields.length, swipe, choices.editing]);
   const next = () => (last ? save(x) : T(step + 1));
   function choose(v) {
     const y = { ...x, [k]: v };
@@ -249,8 +260,17 @@ function Design({ initial, items, history, save, cancel, swipe }) {
   const finish = x.series === "Alphabet";
   const color = (
     <Choices
+      manager={choices.field("colour")}
       title="Flower colour"
-      values={unique([...C.COLOUR_OPTIONS, x.colour])}
+      values={unique([
+        ...C.COLOUR_OPTIONS,
+        x.colour,
+        ...history
+          .filter((y) => y.category === c)
+          .map((y) => y.colour)
+          .filter(Boolean)
+          .slice(0, 20),
+      ])}
       value={x.colour}
       on={(v) => S({ ...x, colour: v })}
       custom
@@ -258,6 +278,7 @@ function Design({ initial, items, history, save, cancel, swipe }) {
   );
   const letter = (
     <Choices
+      manager={choices.field("letter")}
       title="Letter"
       letter
       values={letters}
@@ -266,11 +287,19 @@ function Design({ initial, items, history, save, cancel, swipe }) {
     />
   );
   return (
-    <div className="panel editor">
+    <div
+      className={"panel editor" + (choices.editing ? " editingChoices" : "")}
+    >
       <div className="row">
         <button
           className="quiet"
-          onClick={() => (step ? T(step - 1) : cancel())}
+          onClick={() =>
+            choices.editing
+              ? choices.edit(false)
+              : step
+                ? T(step - 1)
+                : cancel()
+          }
         >
           <ChevronLeft />
           Back
@@ -289,7 +318,19 @@ function Design({ initial, items, history, save, cancel, swipe }) {
         <span>
           {step + 1} of {fields.length}
         </span>
-        <small>Swipe to change field</small>
+        {choices.editing ? (
+          <span className="choiceHint">Tap a choice to delete</span>
+        ) : (
+          <>
+            <small>Swipe for fields</small>
+            <button
+              className="quiet editChoices"
+              onClick={() => choices.edit(true)}
+            >
+              <Pencil /> Edit choices
+            </button>
+          </>
+        )}
       </div>
       <div ref={rail} className="rail">
         {fields.map(([key, t], i) => (
@@ -317,6 +358,7 @@ function Design({ initial, items, history, save, cancel, swipe }) {
           </>
         ) : (
           <Choices
+            manager={choices.field(k)}
             title={title}
             values={unique([
               ...values,
@@ -339,11 +381,19 @@ function Design({ initial, items, history, save, cancel, swipe }) {
           />
         )}
       </div>
+      {choices.prompt}
       <div className="actions">
-        <button className="dark" onClick={next}>
-          {last ? "Done" : x[k] ? "Next" : "Skip " + title.toLowerCase()}{" "}
-          <ArrowRight />
-        </button>
+        {choices.editing ? (
+          <button className="dark" onClick={() => choices.edit(false)}>
+            <Check />
+            Done editing
+          </button>
+        ) : (
+          <button className="dark" onClick={next}>
+            {last ? "Done" : x[k] ? "Next" : "Skip " + title.toLowerCase()}{" "}
+            <ArrowRight />
+          </button>
+        )}
       </div>
     </div>
   );

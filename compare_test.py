@@ -75,7 +75,7 @@ with sync_playwright() as pw:
  assert 'RM 328 across 2 days' in card.inner_text()
  print('Passed')
  p.get_by_role('button',name='Reset',exact=True).tap()
- p.locator('.filters select').last.select_option(label="Petal Fair")
+ p.locator('.filters select').last.select_option(value="petal fair")
  assert 'RM 428 across 3 days' in card.inner_text()
  for metric in ['units','basket','orders','extra']:
   p.get_by_label('Comparison metric').select_option(metric)

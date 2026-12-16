@@ -1890,3 +1890,133 @@ article select {
     gap: 6px;
   }
 }
+
+.editor .sequence {
+  margin: 5px 0;
+  gap: 4px;
+}
+.choiceHint {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+}
+.editChoices {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--dark);
+  background: transparent;
+  box-shadow: none;
+  gap: 5px;
+}
+.editChoices svg {
+  width: 15px;
+  height: 15px;
+}
+.choiceTile {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.choiceTile i {
+  flex: none;
+}
+.choiceMinus {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  position: absolute;
+  top: -6px;
+  left: -5px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #aa4235;
+  color: white;
+  border: 2px solid var(--paper);
+}
+.choiceMinus svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+.editor.editingChoices .options {
+  gap: 12px 10px;
+}
+.editingChoices .choiceTile {
+  border-color: #dcc9c2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editingChoices .choiceTile {
+    animation: choiceJiggle 0.4s ease-in-out infinite;
+  }
+  .editingChoices .choiceTile:nth-child(even) {
+    animation-delay: -0.2s;
+  }
+  .editingChoices .choiceTile:nth-child(3n) {
+    animation-delay: -0.11s;
+  }
+  .editingChoices .choiceTile:active {
+    animation-play-state: paused;
+  }
+}
+@keyframes choiceJiggle {
+  0%,
+  15%,
+  100% {
+    transform: rotate(-1.25deg) translateY(-0.4px);
+  }
+  50%,
+  65% {
+    transform: rotate(1.25deg) translateY(0.4px);
+  }
+}
+.restoreChoices {
+  margin: 14px 0;
+}
+.restoreChoices > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.restoreChoices button {
+  font-size: 13px;
+  gap: 6px;
+  background: var(--soft);
+  border: none;
+}
+.restoreChoices svg {
+  width: 15px;
+}
+.deleteChoice p {
+  margin: 6px 0 20px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.deleteChoice .row {
+  align-items: flex-start;
+}
+.deleteChoice h2 {
+  padding-top: 9px;
+  overflow-wrap: anywhere;
+  display: block;
+}
+.deleteChoice .close {
+  flex: none;
+}
+.choiceActions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 10px;
+}
+.choiceActions button {
+  min-height: 48px;
+  padding: 0 6px;
+}
+.confirmChoice {
+  background: #a7392d;
+  color: white;
+  border: none;
+}
