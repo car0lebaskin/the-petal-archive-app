@@ -32,7 +32,9 @@ begin
      if (locked->>d) is distinct from (changes->0->>'closedAt') then raise sqlstate 'PT409' using message='Review updated day'; end if;
      locked:=locked-d;
    else raise exception 'Invalid action';end if;
-   update petal_private.family set closed_days=locked,day_rev=day_rev+1;
+   update petal_private.family set closed_days=locked,day_rev=day_rev+1
+     where singleton is true;
+   if not found then raise exception 'Family unavailable';end if;
    changes:='[]';
  end if;
  for row_data in select value from jsonb_array_elements(changes) loop

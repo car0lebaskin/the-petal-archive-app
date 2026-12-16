@@ -35,6 +35,7 @@ export default function Day({
   const [working, W] = useState(false),
     [error, E] = useState("");
   const closed = days[date];
+  React.useEffect(() => E(""), [date, closed]);
   const records = rows.filter((r) => r.date === date);
   const sales = records.filter((r) => !r.voided),
     items = sales.flatMap((r) => r.items);
@@ -66,10 +67,25 @@ export default function Day({
     try {
       await change(date, records, closed);
     } catch (err) {
+      const action = closed ? "reopen" : "close";
+      const messages = {
+        changed:
+          "Sales or day status changed. Syncing now. Review the updated totals before trying again.",
+        code: "Family code rejected. Open Insights and check family sync before trying again.",
+        offline:
+          "This phone is offline. Reconnect to " +
+          action +
+          " the day across all phones. Sales are saved locally.",
+        server:
+          "The family sync server couldn't " +
+          action +
+          " the day. Your sales are saved. Try again shortly.",
+        update:
+          "Family sync did not confirm the day status. Check Insights for the latest sync status.",
+      };
       E(
-        err.message === "changed"
-          ? "The ledger changed or has unsynced sales. Review the totals after syncing, then try again."
-          : "Could not confirm the change. Check the connection and sync before retrying.",
+        messages[err.message] ||
+          "Could not confirm the day status. Check your connection and review the trading date before retrying.",
       );
     } finally {
       W(false);

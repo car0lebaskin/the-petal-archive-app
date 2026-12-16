@@ -14,7 +14,13 @@ with sync_playwright() as pw:
    return route.fulfill(json=ok)
   if hashlib.sha256(q['access_code'].encode()).hexdigest()!=backend['digest']:return route.fulfill(status=403,json={})
   if q['changes'] and 'dayAction' in q['changes'][0]:
-   action=q['changes'][0];backend['rev']+=1
+   if backend.get('fail'):
+    return route.fulfill(status=backend.pop('fail'),json={'error':'Request failed'})
+   action=q['changes'][0]
+   latest={s['id']:s for s in backend['log'] if s['date']==action['date']}
+   snapshot={k:('void' if s.get('voided') else s.get('version','sold')) for k,s in latest.items() if not s.get('deleted')}
+   if action['dayAction']=='close' and action['snapshot']!=snapshot:return route.fulfill(status=409,json={})
+   backend['rev']+=1
    if action['dayAction']=='close':backend['days'][action['date']]='2026-12-14T06:00:00Z'
    else:backend['days'].pop(action['date'])
   else:
@@ -55,7 +61,17 @@ with sync_playwright() as pw:
  assert backend['log'][-1]['items'][0]['cents']==10000
  first.reload();first.get_by_text('RM 100',exact=True).first.wait_for()
  first.on('dialog',lambda d:d.accept())
- tap(first,'Close day','Close day')
+ tap(first,'Close day')
+ first.context.set_offline(True)
+ tap(first,'Close day')
+ first.get_by_text('This phone is offline',exact=False).wait_for()
+ first.context.set_offline(False)
+ for status,reason in [(502,"family sync server"),(409,"Sales or day status changed")]:
+  backend['fail']=status
+  tap(first,'Close day')
+  first.get_by_text(reason,exact=False).wait_for()
+  assert not backend['days'] and len(backend['log'])==2
+ tap(first,'Close day')
  first.get_by_text('Start next day').wait_for()
  second.reload()
  second.get_by_text('Start next day').wait_for()

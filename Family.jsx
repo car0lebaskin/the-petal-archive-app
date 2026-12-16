@@ -18,6 +18,7 @@ async function request(body) {
       cache: "no-store",
     });
     if (r.status === 409) throw new Error("changed");
+    if (r.status === 502) throw new Error("server");
     if (!r.ok)
       throw new Error([401, 403].includes(r.status) ? "code" : "network");
     return await r.json();
@@ -68,6 +69,7 @@ async function connect(candidate) {
 export async function changeDay(date, rows, closedAt) {
   const code = localStorage.getItem(storage);
   if (!code) return null;
+  if (!navigator.onLine) throw new Error("offline");
   const snapshot = Object.fromEntries(
     rows
       .filter((r) => r.date === date && !r.deleted)
@@ -76,7 +78,12 @@ export async function changeDay(date, rows, closedAt) {
   const result = await call(code, 0, [
     { dayAction: closedAt ? "reopen" : "close", date, closedAt, snapshot },
   ]);
-  if (!result.days) throw new Error("update");
+  if (
+    !result.days ||
+    !Number.isInteger(result.dayRev) ||
+    Boolean(result.days[date]) === Boolean(closedAt)
+  )
+    throw new Error("update");
   return result;
 }
 export default function Family({ rows, reload, acceptDays, wakeId }) {
