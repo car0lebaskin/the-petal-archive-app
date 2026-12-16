@@ -2118,3 +2118,24 @@ article select {
     padding: 0 10px;
   }
 }
+
+.filters .switch button { padding-inline: 10px; }
+main.shell > .dayNotice {
+  order: -2;
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  z-index: 18;
+  margin: 0 0 12px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 16px;
+  background: #103f30;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: pre-line;
+  box-shadow: 0 4px 20px #103f3026;
+}
+.dayNotice .close { color: white; flex-shrink: 0; }

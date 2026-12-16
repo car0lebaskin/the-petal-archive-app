@@ -37,7 +37,7 @@ import Family, { changeDay } from "./Family";
 import { useGestures } from "./gestures";
 import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
-import Reports, { inSession, Summary } from "./Reports";
+import Reports, { Summary } from "./Reports";
 const backgrounds = [
   "Chinese",
   "Malay",
@@ -519,14 +519,27 @@ export default function Counter() {
   const rows = allRows.filter((r) => !r.deleted);
   const days = dayState.days;
   const lock = useRef(false);
-  function acceptDays({ days, dayRev }) {
-    setDays((prev) => {
-      if (dayRev >= 0 && dayRev < prev.dayRev) return prev;
-      const state = { days, dayRev };
-      if (JSON.stringify(prev) === JSON.stringify(state)) return prev;
-      write("tpa-days", state);
-      return state;
-    });
+  const latestDay = useRef(dayState);
+  const [notice, notifyDay] = useState("");
+  function acceptDays({ days, dayRev, activeDay = null, dayEvents = [] }, own = false) {
+    const prev = latestDay.current;
+    if (dayRev >= 0 && dayRev < prev.dayRev) return;
+    const state = { days, dayRev, activeDay };
+    if (JSON.stringify(prev) === JSON.stringify(state)) return;
+    latestDay.current = state;
+    write("tpa-days", state);
+    setDays(state);
+    if (activeDay && activeDay !== prev.activeDay) {
+      pin(activeDay);
+      selectDay(d => !d || d === prev.activeDay ? activeDay : d);
+      if (!own) P(p => p === "Day" ? "Sale" : p);
+    }
+    if (own) notifyDay("");
+    else if (prev.dayRev >= 0 && dayRev > prev.dayRev) {
+      const changes = dayEvents.filter(e => e.rev > prev.dayRev);
+      const titles = { start: "New trading day", close: "Day closed", reopen: "Day reopened" };
+      if (changes.length) notifyDay(changes.slice(-2).map(e => titles[e.action] + " · " + label(e.date)).join("\n"));
+    }
   }
   function pin(d) {
     write("tpa-trading", d);
@@ -538,21 +551,29 @@ export default function Counter() {
   }
   async function change(d, records, closedAt) {
     try {
-      const result = await changeDay(d, records, closedAt);
-      if (result) acceptDays(result);
+      const result = await changeDay(d, records, closedAt, dayState.dayRev);
+      if (result) acceptDays(result, true);
       else {
         const next = { ...days };
         if (closedAt) delete next[d];
         else next[d] = new Date().toISOString();
         acceptDays({ days: next, dayRev: -1 });
       }
-      if (!trading) pin(date);
+      if (!trading && !result?.activeDay) pin(date);
     } finally {
       wakeSync((x) => x + 1);
     }
   }
-  function start(d) {
-    pin(d);
+  async function start(d) {
+    try {
+      const result = await changeDay(d, [], days[date], dayState.dayRev, date);
+      if (result) {
+        acceptDays(result, true);
+        if (latestDay.current.activeDay !== d) throw new Error("changed");
+      } else pin(d);
+    } finally {
+      wakeSync(x => x + 1);
+    }
     const v = { ...session, date: d, manualDay: today() };
     write("tpa-session", v);
     S(v);
@@ -610,6 +631,7 @@ export default function Counter() {
   }
   function patch(part) {
     const d = { ...draft, ...part };
+    if (!d.editing) d.basketDay = d.items.length ? d.basketDay || date : null;
     write("tpa-draft", d);
     set(d);
     M("");
@@ -638,7 +660,7 @@ export default function Counter() {
     go("Edit");
   };
   const date =
-    trading || (session.manualDay === today() ? session.date : today());
+    dayState.activeDay || trading || (session.manualDay === today() ? session.date : today());
   const closed = !!days[date],
     editing = !!draft.editing;
   const fixed =
@@ -664,9 +686,12 @@ export default function Counter() {
         await ledger(revise(original, fields), original);
         await reload();
       } else {
+        const { basketDay, ...fields } = draft;
+        if (basketDay && basketDay !== date &&
+            !confirm("This basket began on " + label(basketDay) + ". Save it on " + label(date) + "?")) return;
         const sale = {
           ...session,
-          ...draft,
+          ...fields,
           date,
           time: new Date().toISOString(),
         };
@@ -693,9 +718,7 @@ export default function Counter() {
     }
   }
   const back = () => go("Sale");
-  const sessionRows = rows.filter(
-    (r) => !r.voided && inSession(r, session, date),
-  );
+  const dayRows = rows.filter((r) => !r.voided && r.date === date);
   const update = (i, p) =>
     patch({ items: items.map((x, j) => (i === j ? { ...x, ...p } : x)) });
   const profile = (k, title, values) => (
@@ -861,6 +884,12 @@ export default function Counter() {
         ))}
       </nav>
       <main className={focused ? "shell focused" : "shell"}>
+        {notice && (
+          <div role="status" className="dayNotice">
+            <span>{notice}</span>
+            <button className="quiet close" aria-label="Dismiss day update" onClick={() => notifyDay("")}><X /></button>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {message && (
           <p role="status">
@@ -923,8 +952,8 @@ export default function Counter() {
           <div className={"workspace " + (showHome ? "" : "working")}>
             <aside>
               <Summary
-                rows={sessionRows}
-                title={session.eventName || "Session sales"}
+                rows={dayRows}
+                title="Day sales · All places"
                 subtitle={new Date(date + "T12:00:00").toLocaleDateString(
                   "en-GB",
                   {
@@ -1275,6 +1304,7 @@ export default function Counter() {
         {page === "Session" && (
           <div className="narrow panel bazaar">
             <Session
+              key={date}
               places={places}
               session={{ ...session, date }}
               fixed={fixed || !!trading}
@@ -1301,7 +1331,7 @@ export default function Counter() {
         {(page.startsWith("Insights") || page === "Ledger") && (
           <Reports
             key={page}
-            initialScope={page === "InsightsSession" ? "Session" : "All sales"}
+            initialScope={page === "InsightsSession" ? "Day" : "All sales"}
             manage={page === "Ledger"}
             {...{ rows, session, date, reload, days, day, correct }}
           />

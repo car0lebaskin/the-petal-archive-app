@@ -66,7 +66,7 @@ async function connect(candidate) {
   }
   return secret;
 }
-export async function changeDay(date, rows, closedAt) {
+export async function changeDay(date, rows, closedAt, revision, previous) {
   const code = localStorage.getItem(storage);
   if (!code) return null;
   if (!navigator.onLine) throw new Error("offline");
@@ -76,12 +76,16 @@ export async function changeDay(date, rows, closedAt) {
       .map((r) => [r.id, stamp(r)]),
   );
   const result = await call(code, 0, [
-    { dayAction: closedAt ? "reopen" : "close", date, closedAt, snapshot },
+    {
+      dayAction: previous ? "start" : closedAt ? "reopen" : "close",
+      date, closedAt, snapshot, previous,
+      expectedRev: revision >= 0 ? revision : undefined,
+    },
   ]);
   if (
     !result.days ||
     !Number.isInteger(result.dayRev) ||
-    Boolean(result.days[date]) === Boolean(closedAt)
+    (previous ? result.activeDay !== date || !!result.days[date] : Boolean(result.days[date]) === Boolean(closedAt))
   )
     throw new Error("update");
   return result;
@@ -171,12 +175,16 @@ export default function Family({ rows, reload, acceptDays, wakeId }) {
     const wake = () => {
       if (!document.hidden) sync();
     };
-    const interval = setInterval(wake, 30000);
+    const interval = setInterval(wake, 10000);
+    window.addEventListener("focus", wake);
+    navigator.serviceWorker?.addEventListener("message", wake);
     window.addEventListener("online", wake);
     window.addEventListener("offline", wake);
     document.addEventListener("visibilitychange", wake);
     return () => {
       clearInterval(interval);
+      window.removeEventListener("focus", wake);
+      navigator.serviceWorker?.removeEventListener("message", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("offline", wake);
       document.removeEventListener("visibilitychange", wake);
@@ -263,7 +271,7 @@ export default function Family({ rows, reload, acceptDays, wakeId }) {
         ) : (
           <>
             <p>
-              {status}. Sales save locally first. Shared updates arrive every 30
+              {status}. Sales save locally first. Shared updates arrive every 10
               seconds while the app is open.
             </p>
             <button className="dark wide" onClick={sync} disabled={loading}>

@@ -481,7 +481,7 @@ export default function Reports({
   }
   const pending = read("petal_archive_pending_queue_v1", []);
   const filtered = rows.filter((r) =>
-    scope === "Session"
+    scope === "Day" ? r.date === date : scope === "Session"
       ? inSession(r, session, date)
       : (!place || normalized(r.location) === place) &&
         (!bazaar || normalized(r.eventName) === bazaar) &&
@@ -536,13 +536,13 @@ export default function Reports({
       </div>
       <div className="row filters">
         <div className="switch">
-          {["All sales", "Session"].map((v) => (
+          {["All sales", "Day", "Session"].map((v) => (
             <button key={v} aria-pressed={scope === v} onClick={() => S(v)}>
               {v}
             </button>
           ))}
         </div>
-        {scope === "Session" ? (
+        {scope === "Day" ? <small>{date} · All places</small> : scope === "Session" ? (
           <small>
             {[date, session.eventName, session.location]
               .filter(Boolean)

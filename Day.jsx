@@ -46,10 +46,10 @@ export default function Day({
   ]
     .sort()
     .reverse();
-  async function submit() {
+  async function submit(begin = false) {
     if (working) return;
     if (
-      !confirm(
+      !begin && !confirm(
         closed
           ? "Reopen " +
               label(date) +
@@ -65,9 +65,10 @@ export default function Day({
     W(true);
     E("");
     try {
-      await change(date, records, closed);
+      if (begin) await start(target);
+      else await change(date, records, closed);
     } catch (err) {
-      const action = closed ? "reopen" : "close";
+      const action = begin ? "start" : closed ? "reopen" : "close";
       const messages = {
         changed:
           "Sales or day status changed. Syncing now. Review the updated totals before trying again.",
@@ -140,9 +141,9 @@ export default function Day({
               target < upcoming ||
               !!days[target]
             }
-            onClick={() => start(target)}
+            onClick={() => submit(true)}
           >
-            Start next day <ArrowRight />
+            {working ? "Checking…" : "Start next day"} <ArrowRight />
           </button>
         </div>
       )}
@@ -198,7 +199,7 @@ export default function Day({
             })}{" "}
             MYT
           </p>
-          <button className="wide" disabled={working} onClick={submit}>
+          <button className="wide" disabled={working} onClick={() => submit()}>
             <Unlock />
             Reopen day
           </button>
@@ -213,7 +214,7 @@ export default function Day({
           <button
             className="dark wide"
             disabled={working || drafting}
-            onClick={submit}
+            onClick={() => submit()}
           >
             <Lock />
             {working ? "Checking…" : "Close day"}
