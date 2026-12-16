@@ -9,6 +9,7 @@ import {
 } from "./pieces";
 import { ChoiceButton, RestoreChoices, useChoiceEdit } from "./ChoiceEdit";
 import Extras, { ItemTypes, Parent } from "./Extras";
+import PriceGuide, { usePriceGuide, suggestedPrices } from "./PriceGuide";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ChevronRight,
@@ -162,7 +163,7 @@ function Choices({
     </section>
   );
 }
-function Design({ initial, items, history, save, cancel, swipe }) {
+function Design({ initial, items, history, save, cancel, swipe, nested }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
     rail = useRef();
@@ -305,13 +306,13 @@ function Design({ initial, items, history, save, cancel, swipe }) {
           Back
         </button>
         <h2>{c}</h2>
-        <button
-          aria-label="Cancel item"
-          className="quiet close"
-          onClick={cancel}
-        >
-          <X />
-        </button>
+        {nested ? (
+          <button aria-label="Cancel item" className="quiet" onClick={cancel}>
+            Cancel
+          </button>
+        ) : (
+          <span style={{ width: 54 }} aria-hidden="true" />
+        )}
       </div>
       {x.parentId && <Parent x={x} items={items} />}
       <div className="sequence">
@@ -789,6 +790,7 @@ export default function Counter() {
     patch({ items: [...items, { ...x, lineId }] });
     go(draft.payment ? "Total" : "Customer");
   };
+  const guide = usePriceGuide(page);
   const showHome = page === "Sale";
   const focused = stage > 0 || page === "Session" || page === "Day";
   const swipe = useRef(null);
@@ -814,21 +816,30 @@ export default function Counter() {
 
   return (
     <>
-      <header className={focused ? "focused" : ""}>
+      <header
+        className={stage > 0 ? "focused saleHeader" : focused ? "focused" : ""}
+      >
         <div className="shell row">
           <button className="brand quiet" onClick={back}>
             <img src="/petal192.png" alt="" />
             The Petal Archive
           </button>
-          <button
-            className="place"
-            disabled={focused}
-            onClick={() => go("Session")}
-          >
-            <MapPin />
-            <span>{session.location || "Set place"}</span>
-            {!focused && <ChevronRight />}
-          </button>
+          {stage > 0 ? (
+            <button className="exitSale" disabled={busy} onClick={back}>
+              <X />
+              Exit
+            </button>
+          ) : (
+            <button
+              className="place"
+              disabled={focused}
+              onClick={() => go("Session")}
+            >
+              <MapPin />
+              <span>{session.location || "Set place"}</span>
+              {!focused && <ChevronRight />}
+            </button>
+          )}
         </div>
       </header>
       <nav aria-label="Sections">
@@ -1025,6 +1036,7 @@ export default function Counter() {
                     items={items}
                     swipe={swipe}
                     initial={editor.item}
+                    nested={editor.returnTo !== "Sale"}
                     history={history}
                     cancel={() => go(editor.returnTo)}
                     save={openItem}
@@ -1197,25 +1209,7 @@ export default function Counter() {
                         <div className="options quick scrollRow">
                           {unique([
                             ...(x.parentId ? ["0"] : []),
-                            ...history
-                              .filter(
-                                (y) =>
-                                  y.category === x.category &&
-                                  isExtra(y) === isExtra(x) &&
-                                  !y.extras.length &&
-                                  y.cents > 0,
-                              )
-                              .map((y) => String(y.cents / 100))
-                              .slice(0, 2),
-                            ...({
-                              Pendant: ["75"],
-                              Charm: ["30", "40", "45", "55"],
-                              Bracelet: ["95", "105", "115", "149", "169"],
-                              Necklace: ["89", "95", "105", "129", "159"],
-                              Ring: ["89"],
-                              Bangle: ["115"],
-                              Earring: ["89", "95"],
-                            }[x.category] || []),
+                            ...suggestedPrices(guide.entries, x, history),
                           ]).map((n) => (
                             <button
                               key={n}
@@ -1303,26 +1297,7 @@ export default function Counter() {
             />
           </div>
         )}
-        {page === "Prices" && (
-          <div className="narrow enter">
-            <h1>Price guide</h1>
-            <p>
-              Reference prices in RM. Enter the final amount charged for each
-              piece.
-            </p>
-            {C.PRICE_DIRECTORY.map((g) => (
-              <article key={g.c}>
-                <h2>{g.c}</h2>
-                {g.i.map((x) => (
-                  <p className="row" key={x.n}>
-                    {x.n}
-                    <b>{x.p}</b>
-                  </p>
-                ))}
-              </article>
-            ))}
-          </div>
-        )}
+        {page === "Prices" && <PriceGuide {...guide} />}
         {(page.startsWith("Insights") || page === "Ledger") && (
           <Reports
             key={page}

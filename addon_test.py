@@ -27,7 +27,7 @@ with sync_playwright() as pw:
  tap('Add separate item','Charm')
  assert 'Add-on' not in p.locator('.editor').inner_text()
  fields=p.locator('.rail small').all_text_contents()
- tap('Cancel item','Resume sale · 1 item','Add-on','Charm')
+ tap('Exit','Resume sale · 1 item','Add-on','Charm')
  assert fields==p.locator('.rail small').all_text_contents()
  tap('Cancel item','Add-on')
  tap('Pendant','Round','Plain','STU','MOP','Yellow','Done','75')

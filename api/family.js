@@ -12,12 +12,17 @@ export default async function handler(req, res) {
   )
     return res.status(405).end();
   const claiming = !probe && req.body?.setup_code !== undefined;
+  const prices = !probe && req.body?.price_changes !== undefined;
   const body = probe
     ? { access_code: "unpaired", since_rev: 0, changes: [] }
     : req.body;
   try {
     const response = await fetch(
-      claiming ? endpoint.replace("petal_sync", "petal_claim") : endpoint,
+      claiming
+        ? endpoint.replace("petal_sync", "petal_claim")
+        : prices
+          ? endpoint.replace("petal_sync", "petal_prices")
+          : endpoint,
       {
         method: "POST",
         headers: { apikey, "Content-Type": "application/json" },

@@ -8,6 +8,11 @@ with sync_playwright() as pw:
  backend={'digest':'','log':[],'days':{},'rev':0}
  def serve(route):
   q=route.request.post_data_json
+  if 'price_changes' in q:
+   if hashlib.sha256(q['access_code'].encode()).hexdigest()!=backend['digest']:return route.fulfill(status=403,json={})
+   prices=backend.setdefault('prices',{})
+   for row in q['price_changes']:prices[row['id']]=row
+   return route.fulfill(json={'prices':list(prices.values())})
   if 'setup_code' in q:
    ok=not backend['digest'] and q['setup_code']=='a'*32
    if ok:backend['digest']=q['family_hash']

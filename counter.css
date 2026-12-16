@@ -2020,3 +2020,101 @@ article select {
   color: white;
   border: none;
 }
+
+.saleHeader {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.exitSale {
+  padding: 0 14px;
+  font-weight: 650;
+  gap: 6px;
+  color: var(--dark);
+}
+.exitSale svg {
+  width: 17px;
+}
+:root:has(.saleHeader) {
+  scroll-padding-top: calc(76px + env(safe-area-inset-top));
+}
+.guide .dark {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.guide .search {
+  background: white;
+  margin: 15px 0 0;
+}
+.guideTools {
+  margin: 4px 0;
+}
+.guideTools button,
+.guideAdd {
+  font-weight: 650;
+  color: var(--dark);
+}
+.guide article {
+  padding: 8px 18px;
+  margin: 0 0 15px;
+}
+.guide article h2 {
+  font-size: 18px;
+  margin: 10px 0;
+  display: block;
+}
+.guide article .close {
+  margin-right: -10px;
+  flex: none;
+}
+.guideRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  text-align: left;
+  gap: 14px;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  min-height: 52px;
+  font-size: 14px;
+}
+.guideRow b {
+  color: var(--dark);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.guideRow:active {
+  background: var(--paper);
+  transform: scale(0.99);
+}
+.guideAdd {
+  width: 100%;
+  justify-content: flex-start;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.guideForm form {
+  margin: 0;
+}
+.guideForm label {
+  margin: 12px 0 0;
+}
+.guideForm .wide {
+  margin-top: 20px;
+}
+.guideForm select {
+  font-size: 16px;
+}
+@media (max-width: 350px) {
+  .guide h1 {
+    font-size: 26px;
+  }
+  .guide .dark {
+    padding: 0 10px;
+  }
+}

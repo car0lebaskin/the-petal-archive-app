@@ -8,6 +8,11 @@ with sync_playwright() as pw:
  backend={'digest':'','log':[]}
  def serve(route):
   q=route.request.post_data_json
+  if 'price_changes' in q:
+   if hashlib.sha256(q['access_code'].encode()).hexdigest()!=backend['digest']:return route.fulfill(status=403,json={})
+   prices=backend.setdefault('prices',{})
+   for row in q['price_changes']:prices[row['id']]=row
+   return route.fulfill(json={'prices':list(prices.values())})
   if 'setup_code' in q:
    ok=not backend['digest'] and q['setup_code']=='a'*32
    if ok:backend['digest']=q['family_hash']
@@ -51,3 +56,17 @@ with sync_playwright() as pw:
  first.wait_for_timeout(250)
  assert len(backend['log'])==2
  print('two-device test passed')
+
+ tap(first,'Prices')
+ first.get_by_text('Family prices synced').wait_for()
+ first.context.set_offline(True)
+ first.wait_for_timeout(200)
+ first.locator('.guideRow').first.tap()
+ first.get_by_label('Price (RM)').fill('107.50')
+ tap(first,'Save price')
+ first.get_by_text('Saved on this phone · Sync pending').wait_for()
+ first.context.set_offline(False)
+ first.get_by_text('Family prices synced').wait_for()
+ tap(second,'Prices')
+ second.get_by_text('RM 107.50',exact=True).first.wait_for()
+ print('price sync passed')
