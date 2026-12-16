@@ -26,8 +26,17 @@ async function request(body) {
     clearTimeout(timer);
   }
 }
+function deviceId() {
+  const key = "tpa-alert-device";
+  const id = localStorage.getItem(key) || crypto.randomUUID();
+  localStorage.setItem(key, id);
+  return id;
+}
 function call(code, after = 0, changes = []) {
-  return request({ access_code: code, since_rev: after, changes });
+  return request({
+    access_code: code, since_rev: after, changes,
+    device_id: changes[0]?.dayAction ? deviceId() : undefined,
+  });
 }
 const hex = (bytes) =>
   Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
@@ -90,6 +99,64 @@ export async function changeDay(date, rows, closedAt, revision, previous) {
     throw new Error("update");
   return result;
 }
+function DayAlerts({ code }) {
+  const supported = "PushManager" in window && "Notification" in window && "serviceWorker" in navigator;
+  const [enabled, setEnabled] = useState(() => supported && Notification.permission === "granted" &&
+    localStorage.getItem("tpa-alerts") === "on");
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  function send(alerts, details) {
+    return request({ access_code: code, device_id: deviceId(), alerts, details });
+  }
+  async function toggle() {
+    setWorking(true);
+    setError("");
+    try {
+      if (!enabled && await Notification.requestPermission() !== "granted") {
+        setError("Allow notifications in your phone or browser settings. In-app updates stay on.");
+        return;
+      }
+      const registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => setTimeout(reject, 6000)),
+      ]);
+      const manager = registration.pushManager;
+      const current = await manager.getSubscription();
+      if (enabled) {
+        await send("unsubscribe");
+        if (current) await current.unsubscribe();
+      } else {
+        const { key } = await send("key");
+        if (!key) throw new Error("Missing key");
+        const subscription = current || await manager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        });
+        await send("subscribe", subscription.toJSON());
+      }
+      localStorage.setItem("tpa-alerts", enabled ? "off" : "on");
+      setEnabled(!enabled);
+    } catch {
+      setError("Couldn’t change phone alerts. Reopen the app online and retry. In-app updates stay on.");
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <>
+      <p>{supported
+        ? "Get a notification on this phone when family starts, closes or reopens a trading day."
+        : "Day updates appear in the app. Phone alerts require a browser or installed app that supports push."}</p>
+      {supported && (
+        <button className="wide" disabled={working} onClick={toggle}>
+          {working ? "Updating…" : enabled ? "Turn off day alerts" : "Enable day alerts"}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 export default function Family({ rows, reload, acceptDays, wakeId }) {
   const [code, setCode] = useState(() => {
     try {
@@ -278,6 +345,7 @@ export default function Family({ rows, reload, acceptDays, wakeId }) {
               <RefreshCw />
               Sync now
             </button>
+            <DayAlerts code={code} />
             <details>
               <summary>Connect another phone</summary>
               <p>

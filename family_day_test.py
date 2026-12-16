@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'),args=['--no-sandbox'])
  import hashlib,json
- backend={'digest':'','log':[],'days':{},'rev':0}
+ backend={'digest':'','log':[],'days':{},'rev':0,'active':None,'events':[]}
  def serve(route):
   q=route.request.post_data_json
   if 'price_changes' in q:
@@ -25,12 +25,20 @@ with sync_playwright() as pw:
    latest={s['id']:s for s in backend['log'] if s['date']==action['date']}
    snapshot={k:('void' if s.get('voided') else s.get('version','sold')) for k,s in latest.items() if not s.get('deleted')}
    if action['dayAction']=='close' and action['snapshot']!=snapshot:return route.fulfill(status=409,json={})
+   if action.get('expectedRev',backend['rev'])!=backend['rev']:return route.fulfill(status=409,json={})
    backend['rev']+=1
+   backend['events'].append(dict(action=action['dayAction'],date=action['date'],rev=backend['rev']))
+   if action['dayAction']=='start':
+    assert backend['days'][action['previous']]==action['closedAt']
+    backend['active']=action['date']
+   elif action['dayAction']=='close':
+    backend['active']=backend['active'] or action['date']
    if action['dayAction']=='close':backend['days'][action['date']]='2026-12-14T06:00:00Z'
-   else:backend['days'].pop(action['date'])
+   elif action['dayAction']=='reopen':backend['days'].pop(action['date'])
   else:
    backend['log'].extend(q['changes'])
-  route.fulfill(json={'records':backend['log'][q['since_rev']:],'cursor':len(backend['log']),'more':False,'days':backend['days'],'dayRev':backend['rev']})
+   if backend['log'] and not backend['active']:backend['active']=backend['log'][0]['date']
+  route.fulfill(json={'records':backend['log'][q['since_rev']:],'cursor':len(backend['log']),'more':False,'days':backend['days'],'dayRev':backend['rev'],'activeDay':backend['active'],'dayEvents':backend['events']})
  def phone():
   ctx=b.new_context(viewport={'width':360,'height':760},has_touch=True,is_mobile=True,service_workers='block')
   ctx.route('**/api/family',serve)
@@ -55,7 +63,16 @@ with sync_playwright() as pw:
  family=first.locator('code').inner_text()
  tap(first,'Close')
  second=phone()
+ second.evaluate("""() => {
+  localStorage.setItem('tpa-trading', JSON.stringify('2020-01-01'))
+  localStorage.setItem('tpa-session', JSON.stringify({location:'Other place',eventName:'Other bazaar'}))
+ }""")
+ second.reload()
  join(second,family)
+ tap(second,'Sale')
+ second.locator('.hero .amount').filter(has_text='89').wait_for()
+ tap(second,'Open insights')
+ second.locator('button[aria-pressed=true]').filter(has_text='Day').first.wait_for()
  second.get_by_text('RM 89',exact=True).first.wait_for()
  second.locator('.ledger details summary').filter(has_text='Ring').last.tap()
  second.on('dialog',lambda d:d.accept())
@@ -78,7 +95,9 @@ with sync_playwright() as pw:
   assert not backend['days'] and len(backend['log'])==2
  tap(first,'Close day')
  first.get_by_text('Start next day').wait_for()
- second.reload()
+ tap(second,'Sale')
+ second.evaluate("window.dispatchEvent(new Event('online'))")
+ second.locator('.dayNotice').filter(has_text='Day closed').wait_for()
  second.get_by_text('Start next day').wait_for()
  tap(second,'Reopen day')
  second.get_by_text('New sale').wait_for()
@@ -90,5 +109,13 @@ with sync_playwright() as pw:
  first.reload();tap(first,'Insights')
  first.get_by_text('No completed sales').wait_for()
  first.wait_for_timeout(250)
+ assert len(backend['log'])==3
+ tap(second,'Sale','Close day','Close day')
+ second.get_by_text('Start next day').wait_for()
+ tap(second,'Start next day')
+ second.get_by_text('New sale').wait_for()
+ first.evaluate("window.dispatchEvent(new Event('online'))")
+ first.locator('.dayNotice').filter(has_text='New trading day').wait_for()
+ assert first.evaluate("JSON.parse(localStorage.getItem('tpa-trading'))")==backend['active']
  assert len(backend['log'])==3
  print('two-device test passed')
