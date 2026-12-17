@@ -31,6 +31,7 @@ import {
   Banknote,
   RotateCcw,
 } from "lucide-react";
+import { useMarkets, details, choices, MarketCards, MarketField } from "./Markets";
 import Day, { label } from "./Day";
 import { stamp, revise } from "./ledger";
 import Family, { changeDay } from "./Family";
@@ -399,7 +400,7 @@ function Design({ initial, items, history, save, cancel, swipe, nested }) {
     </div>
   );
 }
-function Session({ session, save, back, places, fixed }) {
+function Session({ session, save, back, places, fixed, markets }) {
   const [custom, show] = useState(false);
   const [place, type] = useState("");
   const chosen = custom ? place.trim() : session.location;
@@ -415,9 +416,13 @@ function Session({ session, save, back, places, fixed }) {
           <X />
         </button>
       </div>
-      <h3>Place</h3>
+      <MarketCards list={markets.list} session={session}
+        use={item => save({ ...session, ...item })} />
+      {markets.unavailable && <button className="marketRetry" onClick={markets.refresh}>Showing saved details · Retry sync</button>}
+      {markets.list.length > 0 && <small className="marketHint">Use a saved market to set all three details for this phone, or choose them below.</small>}
+      <h3>Venue</h3>
       <div className="venueGrid">
-        {unique([s.location, ...places, ...C.LOCATION_OPTIONS]).map((v) => (
+        {choices([s.location, ...places, ...C.LOCATION_OPTIONS.filter(v => v !== "Others")]).map((v) => (
           <button
             className={v.length > 13 ? "long" : ""}
             key={v}
@@ -460,17 +465,15 @@ function Session({ session, save, back, places, fixed }) {
           </button>
         </form>
       )}
-      {["eventName", "organiser", "date"].map((k, i) => (
-        <label key={k}>
-          {["Bazaar", "Organiser", "Sale date"][i]}
-          <input
-            type={i === 2 ? "date" : "text"}
-            disabled={i === 2 && fixed}
-            value={s[k] || ""}
-            onChange={(e) => set({ ...s, [k]: e.target.value })}
-          />
-        </label>
+      {["eventName", "organiser"].map((k, i) => (
+        <MarketField key={k} title={i === 0 ? "Bazaar" : "Organiser"}
+          options={markets.list.map(item => item[k])}
+          value={s[k]} change={value => set({ ...s, [k]: value })} />
       ))}
+      <label>Sale date
+        <input type="date" disabled={fixed} value={s.date || ""}
+          onChange={e => set({ ...s, date: e.target.value })} />
+      </label>
       {fixed && (
         <small>Close the current day to change the trading date.</small>
       )}
@@ -832,10 +835,26 @@ export default function Counter() {
     );
     if (tab >= 0 && nav[tab + direction]) go(nav[tab + direction][0]);
   });
-  const places = unique([
+  const markets = useMarkets(allRows, date, page === "Session", session, write);
+  const places = choices([
+    ...markets.list.map(m => m.location),
     ...read("tpa-places", []),
-    ...rows.map((r) => r.location),
-  ]).slice(0, 8);
+  ]);
+  function saveMarket(s) {
+    if (s.date !== date && days[s.date]) {
+      alert("Reopen that day first.");
+      return;
+    }
+    if (fixed || trading || dayState.activeDay) pin(s.date);
+    const v = { ...s, ...details(s), manualDay: today() };
+    write("tpa-session", v);
+    write("tpa-places", choices([v.location, ...places]).slice(0, 8));
+    markets.remember(v);
+    markets.dismiss();
+    S(v);
+    back();
+    M([v.eventName, v.location, v.organiser].filter(Boolean).join(" · "));
+  }
 
   return (
     <>
@@ -884,6 +903,14 @@ export default function Counter() {
         ))}
       </nav>
       <main className={focused ? "shell focused" : "shell"}>
+        {(showHome || page === "Insights") && markets.invite && !editing && (
+          <MarketCards invite list={markets.list} session={session}
+            use={item => saveMarket({ ...session, ...item, date })}
+            more={() => go("Session")} />
+        )}
+        {markets.pending && markets.unavailable && <button className="marketRetry" onClick={markets.refresh}>
+          Market saved on this phone · Retry sharing
+        </button>}
         {notice && (
           <div role="status" className="dayNotice">
             <span>{notice}</span>
@@ -1307,23 +1334,10 @@ export default function Counter() {
               key={date}
               places={places}
               session={{ ...session, date }}
-              fixed={fixed || !!trading}
+              fixed={fixed || !!trading || !!dayState.activeDay}
+              markets={markets}
               back={back}
-              save={(s) => {
-                if (s.date !== date && days[s.date]) {
-                  alert("Reopen that day first.");
-                  return;
-                }
-                if (fixed || trading) pin(s.date);
-                const v = { ...s, manualDay: today() };
-                write("tpa-session", v);
-                write(
-                  "tpa-places",
-                  unique([v.location, ...places]).slice(0, 8),
-                );
-                S(v);
-                back();
-              }}
+              save={saveMarket}
             />
           </div>
         )}
@@ -1346,6 +1360,7 @@ export default function Counter() {
             reload={reload}
             acceptDays={acceptDays}
             wakeId={wakeId}
+            onJoin={markets.onJoin}
           />
         </div>
       </main>

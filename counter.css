@@ -2139,3 +2139,36 @@ main.shell > .dayNotice {
   box-shadow: 0 4px 20px #103f3026;
 }
 .dayNotice .close { color: white; flex-shrink: 0; }
+
+.markets { margin: 6px 0 14px; }
+.markets.invite {
+  padding: 0 14px 14px;
+  border-radius: 18px;
+  background: #e6efe5;
+  width: 100%;
+  max-width: 620px;
+  align-self: center;
+}
+.markets .row { min-height: 42px; }
+.markets .row h3 { margin: 0; }
+.markets .quiet, .marketField .quiet { color: var(--dark); font-size: 13px; font-weight: 700; gap: 2px; }
+.marketList { display: grid; gap: 7px; max-height: 38dvh; overflow-y: auto; }
+.markets input { margin: 0 0 10px; }
+.marketRow { min-height: 62px; justify-content: space-between; text-align: left; padding: 11px 13px; }
+.marketRow b { font-size: 16px; line-height: 1.25; }
+.marketRow small { margin-top: 3px; }
+.marketRow strong {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: #e6f1e9;
+  color: var(--dark);
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.marketField select { min-height: 48px; }
+.marketField .quiet { margin-bottom: -8px; }
+.bazaar .marketHint { margin: 4px 0 8px; }
+.marketRetry { margin: 0 auto 12px; color: var(--dark); }

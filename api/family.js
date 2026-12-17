@@ -27,9 +27,12 @@ export default async function handler(req, res) {
   )
     return res.status(405).end();
   const claiming = !probe && req.body?.setup_code !== undefined;
+  const markets = probe ? req.query?.health === "markets" : req.body?.market_changes !== undefined;
   const prices = !probe && req.body?.price_changes !== undefined;
   const body = probe
-    ? { access_code: "unpaired", since_rev: 0, changes: [] }
+    ? markets
+      ? { access_code: "unpaired", market_changes: [] }
+      : { access_code: "unpaired", since_rev: 0, changes: [] }
     : req.body;
   try {
     if (probe && req.query?.health === "alerts") {
@@ -47,9 +50,11 @@ export default async function handler(req, res) {
     const response = await fetch(
       claiming
         ? endpoint.replace("petal_sync", "petal_claim")
-        : prices
-          ? endpoint.replace("petal_sync", "petal_prices")
-          : endpoint,
+        : markets
+          ? endpoint.replace("petal_sync", "petal_markets")
+          : prices
+            ? endpoint.replace("petal_sync", "petal_prices")
+            : endpoint,
       {
         method: "POST",
         headers: { apikey, "Content-Type": "application/json" },

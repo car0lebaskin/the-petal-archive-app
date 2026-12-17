@@ -26,6 +26,9 @@ async function request(body) {
     clearTimeout(timer);
   }
 }
+export function marketRequest(market_changes) {
+  return request({ access_code: localStorage.getItem(storage), market_changes });
+}
 function deviceId() {
   const key = "tpa-alert-device";
   const id = localStorage.getItem(key) || crypto.randomUUID();
@@ -157,7 +160,7 @@ function DayAlerts({ code }) {
   );
 }
 
-export default function Family({ rows, reload, acceptDays, wakeId }) {
+export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
   const [code, setCode] = useState(() => {
     try {
       return localStorage.getItem(storage) || "";
@@ -277,6 +280,7 @@ export default function Family({ rows, reload, acceptDays, wakeId }) {
       I("");
       M("");
       modal.current.close();
+      onJoin(secret !== candidate);
     } catch (err) {
       M(
         err.message === "code"
