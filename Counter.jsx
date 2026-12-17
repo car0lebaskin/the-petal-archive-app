@@ -9,8 +9,9 @@ import {
 } from "./pieces";
 import { ChoiceButton, RestoreChoices, useChoiceEdit } from "./ChoiceEdit";
 import Extras, { ItemTypes, Parent } from "./Extras";
-import PriceGuide, { usePriceGuide, suggestedPrices } from "./PriceGuide";
-import React, { useEffect, useState, useRef } from "react";
+import { usePriceGuide, suggestedPrices } from "./pricing";
+import { registerId, matches, findPair, pairKey } from "./duplicates";
+import React, { useEffect, useState, useRef, useMemo, lazy, Suspense } from "react";
 import {
   ChevronRight,
   ChevronLeft,
@@ -33,12 +34,17 @@ import {
 } from "lucide-react";
 import { useMarkets, details, choices, MarketCards, MarketField } from "./Markets";
 import Day, { label } from "./Day";
-import { stamp, revise } from "./ledger";
+import { stamp, revise, newer } from "./ledger";
 import Family, { changeDay } from "./Family";
 import { useGestures } from "./gestures";
 import * as C from "./catalogue";
 import { read, ledger, today, rm, sum, describe } from "./ledger";
-import Reports, { Summary } from "./Reports";
+import Summary from "./Summary";
+const PriceGuide = lazy(() => import("./PriceGuide"));
+const Reports = lazy(() => import("./Reports"));
+const saleTime = r => new Date(r.time).toLocaleTimeString("en-GB", {
+  timeZone: "Asia/Kuala_Lumpur", timeStyle: "medium",
+});
 const backgrounds = [
   "Chinese",
   "Malay",
@@ -50,6 +56,7 @@ const backgrounds = [
 ];
 const clean = (v) => v.trim().replace(/\s+/g, " ");
 function Background({ value, rows, on }) {
+  const choices = useMemo(() => {
   const choices = new Map();
   for (const name of [
     ...backgrounds,
@@ -61,6 +68,8 @@ function Background({ value, rows, on }) {
       key = label.toLowerCase();
     if (label && !choices.has(key)) choices.set(key, label);
   }
+  return choices;
+  }, [rows, value]);
   const [more, expand] = useState(false);
   const selected = choices.get(clean(value || "").toLowerCase());
   const options = [...choices.values()];
@@ -164,7 +173,7 @@ function Choices({
     </section>
   );
 }
-function Design({ initial, items, history, save, cancel, swipe, nested }) {
+function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
     rail = useRef();
@@ -252,12 +261,12 @@ function Design({ initial, items, history, save, cancel, swipe, nested }) {
   const next = () => (last ? save(x) : T(step + 1));
   function choose(v) {
     const y = { ...x, [k]: v };
-    if (last && v) {
+    if (last && v && !canAdd) {
       save(y);
       return;
     }
     S(y);
-    if (v) T(step + 1);
+    if (v && !last) T(step + 1);
   }
   const finish = x.series === "Alphabet";
   const color = (
@@ -385,6 +394,11 @@ function Design({ initial, items, history, save, cancel, swipe, nested }) {
       </div>
       {choices.prompt}
       <div className="actions">
+        {last && canAdd && !choices.editing && (
+          <button className="addAnother" onClick={() => save(x, true)}>
+            <Plus /> Add another item
+          </button>
+        )}
         {choices.editing ? (
           <button className="dark" onClick={() => choices.edit(false)}>
             <Check />
@@ -519,7 +533,21 @@ export default function Counter() {
     [busy, B] = useState(false),
     [message, M] = useState(""),
     [error, fail] = useState("");
-  const rows = allRows.filter((r) => !r.deleted);
+  const rows = useMemo(() => allRows.filter((r) => !r.deleted), [allRows]);
+  const [register] = useState(registerId);
+  const [ignored, ignore] = useState(() => read("tpa-checked-pairs", []));
+  const [lastSave, remember] = useState(null);
+  const quickEdit = useRef(false);
+  useEffect(() => {
+    if (!lastSave) return;
+    const timer = setTimeout(() => remember(null), 60000);
+    return () => clearTimeout(timer);
+  }, [lastSave]);
+  const receive = (batch) => R(prev => {
+    const byId = new Map(prev.map(r => [r.id, r]));
+    for (const r of batch) if (newer(r, byId.get(r.id))) byId.set(r.id, r);
+    return Array.from(byId.values()).sort((a,b) => b.time.localeCompare(a.time));
+  });
   const days = dayState.days;
   const lock = useRef(false);
   const latestDay = useRef(dayState);
@@ -588,12 +616,13 @@ export default function Counter() {
     write("tpa-draft", fresh);
     fail("");
   }
-  function correct(r) {
+  function correct(r, quick = false) {
     if (
       draft.items.length &&
       !confirm("Discard the unfinished basket and edit this sale?")
     )
       return;
+    quickEdit.current = quick;
     const correction = { ...r, items: editable(r.items), editing: stamp(r) };
     write("tpa-draft", correction);
     set(correction);
@@ -602,6 +631,7 @@ export default function Counter() {
   const reload = () =>
     ledger()
       .then((a) => {
+        fail(e => e.startsWith("Close the other tracker") ? "" : e);
         Ready(true);
         R(a.sort((a, b) => b.time.localeCompare(a.time)));
         set((d) => {
@@ -617,8 +647,9 @@ export default function Counter() {
       });
   useEffect(() => {
     reload();
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
+    const blocked = () => fail("Close the other tracker windows to finish updating this phone.");
+    window.addEventListener("petal-upgrade-blocked", blocked);
+    return () => window.removeEventListener("petal-upgrade-blocked", blocked);
   }, []);
   function go(p) {
     P(p);
@@ -641,23 +672,26 @@ export default function Counter() {
   }
   const { items } = draft,
     total = sum(items);
-  const history = rows
-    .filter((r) => !r.voided)
-    .slice(0, 80)
-    .flatMap((r) => r.items);
-  const recent = history
-    .filter((x) => !isExtra(x) && !x.extras.length)
-    .filter(
-      (x, i, list) =>
-        list.findIndex(
-          (y) =>
-            x.category === y.category &&
-            describe(y) === describe(x) &&
-            x.cents === y.cents &&
-            x.addOn === y.addOn,
-        ) === i,
-    )
-    .slice(0, 6);
+  const history = useMemo(() => {
+    const lines = [];
+    let sales = 0;
+    for (const row of rows) {
+      if (row.voided) continue;
+      lines.push(...row.items);
+      if (++sales === 80) break;
+    }
+    return lines;
+  }, [rows]);
+  const recent = useMemo(() => {
+    const unique = new Map();
+    for (const item of history) {
+      if (isExtra(item) || item.extras.length) continue;
+      const key = JSON.stringify([item.category, describe(item), item.cents, item.addOn]);
+      if (!unique.has(key)) unique.set(key, item);
+      if (unique.size === 6) break;
+    }
+    return [...unique.values()];
+  }, [history]);
   const edit = (item, index = -1, returnTo = page) => {
     E({ item, index, returnTo });
     go("Edit");
@@ -666,8 +700,29 @@ export default function Counter() {
     dayState.activeDay || trading || (session.manualDay === today() ? session.date : today());
   const closed = !!days[date],
     editing = !!draft.editing;
-  const fixed =
-    closed || allRows.some((r) => r.date === date) || !!items.length;
+  const dayRecords = useMemo(() => rows.filter(r => r.date === date), [rows, date]);
+  const dayRows = useMemo(() => dayRecords.filter(r => !r.voided), [dayRecords]);
+  const hasDay = useMemo(() => allRows.some(r => r.date === date), [allRows, date]);
+  const fixed = closed || hasDay || !!items.length;
+  const pair = useMemo(() => closed ? null : findPair(dayRows, register, ignored),
+    [closed, dayRows, register, ignored]);
+  const last = lastSave && !closed && !items.length && dayRows.find(r =>
+    r.id === lastSave.id && stamp(r) === stamp(lastSave));
+  async function voidDuplicate(r) {
+    if (lock.current || latestDay.current.days[r.date] ||
+        !confirm("Void the " + rm(sum(r.items)) + " sale at " + saleTime(r) + (r.register === register ? " on this phone" : " on the other phone") +
+          "? The other receipt will stay in the ledger.")) return;
+    lock.current = true;
+    try {
+      const updated = revise(r, {voided:true});
+      await ledger(updated, r);
+      receive([updated]);
+      M("Sale voided · " + rm(sum(r.items)));
+    } catch {
+      await reload();
+      fail("Could not void this sale. Review the latest sales first.");
+    } finally { lock.current = false; }
+  }
   useEffect(() => {
     if (ready && !trading && fixed) pin(date);
   }, [date, ready, fixed, trading]);
@@ -686,8 +741,10 @@ export default function Counter() {
         if (!original || stamp(original) !== draft.editing)
           throw new Error("changed");
         const { editing: marker, ...fields } = draft;
-        await ledger(revise(original, fields), original);
-        await reload();
+        const updated = revise(original, fields);
+        await ledger(updated, original);
+        receive([updated]);
+        remember(quickEdit.current ? updated : null);
       } else {
         const { basketDay, ...fields } = draft;
         if (basketDay && basketDay !== date &&
@@ -697,8 +754,17 @@ export default function Counter() {
           ...fields,
           date,
           time: new Date().toISOString(),
+          register,
         };
+        const other = matches(sale, dayRows);
+        if (other.length) {
+          if (!confirm("Possible duplicate · " + rm(total) + " · " + sale.payment +
+              "\nAnother phone recorded the same items at " + saleTime(other[0]) +
+              ".\n\nSave as a separate sale? Cancel to keep this basket for review.")) return;
+          sale.separateSales = other.map(r => r.id);
+        }
         await ledger(sale);
+        remember(sale);
         if (!trading) pin(date);
         R((a) => [sale, ...a.filter((r) => r.id !== sale.id)]);
       }
@@ -706,7 +772,8 @@ export default function Counter() {
       const next = blank();
       set(next);
       write("tpa-draft", next);
-      go(editing ? "Insights" : "Sale");
+      go(editing && !quickEdit.current ? "Insights" : "Sale");
+      quickEdit.current = false;
       M((editing ? "Sale updated · " : "Saved on this phone · ") + rm(total));
       navigator.storage?.persist?.().catch(() => {});
     } catch (e) {
@@ -721,7 +788,7 @@ export default function Counter() {
     }
   }
   const back = () => go("Sale");
-  const dayRows = rows.filter((r) => !r.voided && r.date === date);
+
   const update = (i, p) =>
     patch({ items: items.map((x, j) => (i === j ? { ...x, ...p } : x)) });
   const profile = (k, title, values) => (
@@ -731,10 +798,15 @@ export default function Counter() {
       on={(v) => patch({ [k]: v })}
     />
   );
-  function openItem(i) {
+  function openItem(i, another = false) {
     const a = items.slice();
     a[editor.index < 0 ? a.length : editor.index] = i;
     patch({ items: grouped(a) });
+    if (another) {
+      go("Sale");
+      requestAnimationFrame(() => document.querySelector(".entry .grid")?.scrollIntoView({block:"center"}));
+      return;
+    }
     const dest =
       editor.returnTo === "Total" || draft.payment ? "Total" : "Customer";
     go(dest);
@@ -836,10 +908,10 @@ export default function Counter() {
     if (tab >= 0 && nav[tab + direction]) go(nav[tab + direction][0]);
   });
   const markets = useMarkets(allRows, date, page === "Session", session, write);
-  const places = choices([
+  const places = useMemo(() => choices([
     ...markets.list.map(m => m.location),
     ...read("tpa-places", []),
-  ]);
+  ]), [markets.list, session]);
   function saveMarket(s) {
     if (s.date !== date && days[s.date]) {
       alert("Reopen that day first.");
@@ -918,11 +990,34 @@ export default function Counter() {
           </div>
         )}
         {error && <p role="alert">{error}</p>}
-        {message && (
-          <p role="status">
+        {pair && (showHome || page === "Day" || page === "Ledger" || page === "Insights") && (
+          <section className="duplicateWarning" role="alert" key={pairKey(...pair)}>
+            <strong>Possible duplicate · {rm(sum(pair[0].items))} · {pair[0].payment}</strong>
+            <p>Two phones recorded matching sales. Both are included in the total.</p>
+            <details>
+              <summary>Review both sales</summary>
+              {pair.map(r => (
+                <div className="receiptCheck" key={r.id}>
+                  <b>{r.register === register ? "This phone" : "Other phone"} · {saleTime(r)}</b>
+                  <small>{[r.eventName,r.location,r.organiser,r.gender,r.race,r.age].filter(Boolean).join(" · ")}</small>
+                  {r.items.map((item,j) => <p key={j}>{isExtra(item) ? "+ " : ""}{item.category} · {describe(item)} · {rm(item.cents)}</p>)}
+                </div>
+              ))}
+              <button className="wide" onClick={() => voidDuplicate(pair[0])}>Void sale at {saleTime(pair[0])} · {pair[0].register === register ? "This phone" : "Other phone"}</button>
+            </details>
+            <button className="quiet" onClick={() => {
+              const checked = [pairKey(...pair), ...ignored].slice(0, 100);
+              write("tpa-checked-pairs", checked);
+              ignore(checked);
+            }}>Keep both sales</button>
+          </section>
+        )}
+        {(message || (showHome && last)) && (
+          <div role="status" className="savedReceipt">
             <Check />
-            {message}
-          </p>
+            <span>{message || "Last sale · " + rm(sum(last.items))}</span>
+            {showHome && last && (!message || message.startsWith("Saved on this phone") || message.startsWith("Sale updated")) && <button onClick={() => correct(last, true)}>Edit last sale</button>}
+          </div>
         )}
         {page === "Day" && (
           <Day
@@ -943,7 +1038,8 @@ export default function Counter() {
             <button
               onClick={() => {
                 resetDraft();
-                go("Insights");
+                go(quickEdit.current ? "Sale" : "Insights");
+                quickEdit.current = false;
               }}
             >
               Cancel edit
@@ -1095,6 +1191,7 @@ export default function Counter() {
                     nested={editor.returnTo !== "Sale"}
                     history={history}
                     cancel={() => go(editor.returnTo)}
+                    canAdd={editor.index < 0 && !isExtra(editor.item)}
                     save={openItem}
                   />
                 )}
@@ -1341,6 +1438,7 @@ export default function Counter() {
             />
           </div>
         )}
+        <Suspense fallback={<p>Loading…</p>}>
         {page === "Prices" && <PriceGuide {...guide} />}
         {(page.startsWith("Insights") || page === "Ledger") && (
           <Reports
@@ -1350,13 +1448,14 @@ export default function Counter() {
             {...{ rows, session, date, reload, days, day, correct }}
           />
         )}
+        </Suspense>
         <div
           className={
             "foot" + (page.startsWith("Insights") ? " onInsights" : "")
           }
         >
           <Family
-            rows={allRows}
+            receive={receive}
             reload={reload}
             acceptDays={acceptDays}
             wakeId={wakeId}

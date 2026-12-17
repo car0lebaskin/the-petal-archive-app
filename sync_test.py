@@ -8,6 +8,7 @@ with sync_playwright() as pw:
  backend={'digest':'','log':[]}
  def serve(route):
   q=route.request.post_data_json
+  if 'market_changes' in q:return route.fulfill(json={'markets':[]})
   if 'price_changes' in q:
    if hashlib.sha256(q['access_code'].encode()).hexdigest()!=backend['digest']:return route.fulfill(status=403,json={})
    prices=backend.setdefault('prices',{})

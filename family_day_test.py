@@ -151,6 +151,7 @@ with sync_playwright() as pw:
   row=page.evaluate("JSON.parse(localStorage.getItem('tpa-session'))")
   return {k:row[k] for k in expected}
  assert market(member)==expected
+ member.on("dialog",lambda d:d.accept())
  for device in (owner,member):
   tap(device,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Payment','Cash','89','Save sale · RM 89')
   device.wait_for_timeout(550)

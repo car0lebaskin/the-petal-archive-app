@@ -2172,3 +2172,24 @@ main.shell > .dayNotice {
 .marketField .quiet { margin-bottom: -8px; }
 .bazaar .marketHint { margin: 4px 0 8px; }
 .marketRetry { margin: 0 auto 12px; color: var(--dark); }
+
+.actions .addAnother {
+  min-height: 52px;
+  border-color: #b4ccba;
+  background: #e6efe5;
+  color: var(--dark);
+  padding-inline: 10px;
+  font-weight: 700;
+  gap: 5px;
+}
+.savedReceipt { color: var(--dark); font-weight: 600; }
+.savedReceipt:has(button) { padding: 6px 7px 6px 12px; }
+.savedReceipt button { margin-left: auto; flex-shrink: 0; padding-inline: 10px; font-weight: 700; }
+.duplicateWarning { width: 100%; max-width: 620px; align-self: center; }
+.duplicateWarning p { margin: 4px 0; color: #624022; }
+.duplicateWarning summary, .duplicateWarning .quiet { font-weight: 700; min-height: 44px; }
+.duplicateWarning .quiet { text-decoration: underline; }
+.receiptCheck { border-top: 1px solid #debfaa; padding-block: 10px; }
+.receiptCheck p { margin-block: 3px; font-size: 13px; }
+.editor .enter { animation-duration: 0.11s; }
+@media (prefers-reduced-motion: reduce) { .editor .enter { animation: none; } }

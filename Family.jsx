@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, Loader2, X, RefreshCw, Copy } from "lucide-react";
-import { ledger, mergeRemote, stamp } from "./ledger";
+import { pendingSales, savedCursor, listenForChanges, mergeRemote, stamp } from "./ledger";
 
 const endpoint = "/api/family";
 const storage = "tpa-family-v1";
@@ -160,7 +160,7 @@ function DayAlerts({ code }) {
   );
 }
 
-export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
+export default function Family({ receive, reload, acceptDays, wakeId, onJoin }) {
   const [code, setCode] = useState(() => {
     try {
       return localStorage.getItem(storage) || "";
@@ -173,8 +173,8 @@ export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
     [message, M] = useState(""),
     [checking, C] = useState(false);
   const modal = useRef(),
-    known = useRef(new Map()),
-    cursor = useRef(0),
+    cursor = useRef(null),
+    [count, setCount] = useState(0),
     running = useRef(false),
     again = useRef(false);
   async function sync() {
@@ -188,9 +188,10 @@ export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
       return;
     }
     running.current = true;
-    setStatus("Syncing");
+    setStatus(s => s === "Family synced" ? s : "Syncing");
     try {
-      // Pull first on every launch. A lost browser cache never resets a remote void.
+      if (cursor.current === null) cursor.current = await savedCursor();
+      // Pull before pushing to reconcile local offline changes against remote voids.
       let closed = {},
         blocked = new Set();
       async function exchange(batch = []) {
@@ -203,16 +204,15 @@ export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
           }
           for (const day of result.blocked || []) blocked.add(day);
           batch = [];
-          await mergeRemote(result.records);
-          for (const sale of result.records)
-            known.current.set(sale.id, stamp(sale));
+          const changed = await mergeRemote(result.records, result.cursor);
           cursor.current = result.cursor;
-          if (result.records.length) await reload();
+          if (changed.length) receive(changed);
         } while (result.more);
       }
       await exchange();
-      const pending = (await ledger()).filter((r) => {
-        if (known.current.get(r.id) === stamp(r)) return false;
+      const queued = await pendingSales();
+      setCount(queued.length);
+      const pending = queued.filter((r) => {
         if (closed[r.date]) {
           blocked.add(r.date);
           return false;
@@ -221,12 +221,15 @@ export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
       });
       for (let i = 0; i < pending.length; i += 25)
         await exchange(pending.slice(i, i + 25));
+      const remaining = pending.length ? await pendingSales() : queued;
+      setCount(remaining.length);
       setStatus(
         blocked.size
           ? "Pending · reopen " + [...blocked].join(", ")
-          : "Family synced",
+          : remaining.length ? "Sync pending · saved locally" : "Family synced",
       );
     } catch (e) {
+      pendingSales().then(q => setCount(q.length)).catch(() => {});
       setStatus(
         e.message === "code"
           ? "Check family code"
@@ -260,10 +263,17 @@ export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
       document.removeEventListener("visibilitychange", wake);
     };
   }, [code]);
-  const revision = rows.map((r) => r.id + stamp(r)).join();
-  useEffect(() => {
+  useEffect(() => listenForChanges(() => {
+    if (!code) return;
+    setStatus(navigator.onLine ? "Syncing" : "Offline · saved locally");
+    if (!navigator.onLine) pendingSales().then(q => setCount(q.length)).catch(() => {});
     sync();
-  }, [code, revision, wakeId]);
+  }, reload), [code]);
+  useEffect(() => {
+    if (code && !navigator.onLine)
+      pendingSales().then(q => setCount(q.length)).catch(() => {});
+    sync();
+  }, [code, wakeId]);
   async function join(e) {
     e.preventDefault();
     const candidate = clean(input);
@@ -304,7 +314,7 @@ export default function Family({ rows, reload, acceptDays, wakeId, onJoin }) {
         }}
       >
         <Icon className={loading ? "spin" : ""} />
-        {code ? status : "Connect family sync"}
+        {code ? status : "Connect family sync"}{code && count > 0 && !ok && " · " + count + " pending"}
       </button>
       <dialog ref={modal} className="pair" aria-label="Family sync">
         <div className="row">

@@ -1,9 +1,9 @@
 import { pieces, upsell, split } from "./pieces";
-import Comparison, { keyFor, normalized } from "./Comparison";
+import Comparison from "./Comparison";
+import { keyFor, normalized } from "./marketKey";
 import { sample } from "./sample";
 import React, { useState } from "react";
 import {
-  ArrowUpRight,
   Download,
   ChevronDown,
   Lightbulb,
@@ -12,7 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { rm, sum, describe, download, ledger, read, revise } from "./ledger";
-import { Bloom } from "./Motifs";
+import Summary from "./Summary";
 export const inSession = (r, s, date) =>
   r.date === date && keyFor(r) === keyFor(s);
 function filterOptions(rows, k) {
@@ -49,44 +49,6 @@ const tally = (a, key, measure = () => 1) => {
   }
   return [...m].sort((a, b) => b[1] - a[1]);
 };
-export function Summary({ rows, title, subtitle, open }) {
-  const items = rows.flatMap((x) => x.items),
-    total = sum(items);
-  return (
-    <div className="hero">
-      <Bloom />
-      <div className="over">
-        <div className="row">
-          <div>
-            <small>{subtitle}</small>
-            <strong>{title}</strong>
-          </div>
-          {open && (
-            <button aria-label="Open insights" onClick={open}>
-              <ArrowUpRight />
-            </button>
-          )}
-        </div>
-        <div className="amount">
-          <span>RM</span>
-          {rm(total).slice(3)}
-        </div>
-        <div className="stats">
-          {[
-            ["Sales", rows.length],
-            ["Pieces", pieces(items).length],
-            ["Avg. sale", rm(Math.round(total / (rows.length || 1)))],
-          ].map(([label, n]) => (
-            <div key={label}>
-              <small>{label}</small>
-              <b>{n}</b>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 function Bars({ data, total, format = String }) {
   const [more, M] = useState(false);
   if (!data.length) return <p>No entries for this field.</p>;

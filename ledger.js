@@ -27,34 +27,91 @@ export function read(key, fallback) {
   }
 }
 const db = new Promise((resolve, reject) => {
-  const req = indexedDB.open("petal-counter", 1);
-  req.onupgradeneeded = () =>
-    req.result.createObjectStore("sales", { keyPath: "id" });
-  req.onsuccess = () => resolve(req.result);
+  const req = indexedDB.open("petal-counter", 2);
+  req.onblocked = () => window.dispatchEvent(new Event("petal-upgrade-blocked"));
+  req.onupgradeneeded = (event) => {
+    const conn = req.result;
+    if (!event.oldVersion) conn.createObjectStore("sales", { keyPath: "id" });
+    const queue = conn.createObjectStore("pending");
+    conn.createObjectStore("sync");
+    // Reconcile the old ledger once, including unsent edits and tombstones.
+    // The first pull removes matches before any records can be uploaded.
+    if (event.oldVersion === 1) {
+      const keys = req.transaction.objectStore("sales").openKeyCursor();
+      keys.onsuccess = () => {
+        const cursor = keys.result;
+        if (cursor) {
+          queue.put(true, cursor.key);
+          cursor.continue();
+        }
+      };
+    }
+  };
+  req.onsuccess = () => {
+    req.result.onversionchange = () => req.result.close();
+    resolve(req.result);
+  };
   req.onerror = () => reject(req.error);
 });
+
+const peers = typeof BroadcastChannel === "function" ? new BroadcastChannel("petal-receipts") : null;
+export function listenForChanges(local, remote) {
+  window.addEventListener("petal-write", local);
+  peers?.addEventListener("message", remote);
+  return () => {
+    window.removeEventListener("petal-write", local);
+    peers?.removeEventListener("message", remote);
+  };
+}
 export async function ledger(sale, expected) {
   const conn = await db;
   return new Promise((resolve, reject) => {
-    const tx = conn.transaction("sales", sale ? "readwrite" : "readonly");
+    const tx = conn.transaction(sale ? ["sales","pending"] : ["sales"], sale ? "readwrite" : "readonly");
     const store = tx.objectStore("sales");
-    if (sale && expected) {
-      const get = store.get(sale.id);
-      get.onsuccess = () => {
-        if (!get.result || stamp(get.result) !== stamp(expected))
-          return tx.abort();
-        store.put(sale);
-      };
-      tx.oncomplete = () => resolve(sale.id);
-      tx.onabort = () => reject(new Error("changed"));
+    tx.onabort = () => reject(tx.error || new Error("changed"));
+    if (!sale) {
+      const request = store.getAll();
+      tx.oncomplete = () => resolve(request.result);
       return;
     }
-    const request = !sale
-      ? store.getAll()
-      : sale.voided
-        ? store.put(sale)
-        : store.add(sale);
-    tx.oncomplete = () => resolve(request.result);
+    tx.objectStore("pending").put(true, sale.id);
+    if (expected) {
+      const get = store.get(sale.id);
+      get.onsuccess = () => {
+        if (!get.result || stamp(get.result) !== stamp(expected)) return tx.abort();
+        store.put(sale);
+      };
+    } else if (sale.voided) store.put(sale);
+    else store.add(sale);
+    tx.oncomplete = () => {
+      resolve(sale.id);
+      window.dispatchEvent(new Event("petal-write"));
+      peers?.postMessage("changed");
+    };
+  });
+}
+
+export async function savedCursor() {
+  const conn = await db;
+  return new Promise((resolve,reject) => {
+    const req = conn.transaction("sync").objectStore("sync").get("cursor");
+    req.onsuccess = () => resolve(req.result || 0);
+    req.onerror = () => reject(req.error);
+  });
+}
+export async function pendingSales() {
+  const conn = await db;
+  return new Promise((resolve,reject) => {
+    const tx = conn.transaction(["sales","pending"]);
+    const keys = tx.objectStore("pending").getAllKeys();
+    const rows = [];
+    keys.onsuccess = () => {
+      for (const id of keys.result) {
+        const req = tx.objectStore("sales").get(id);
+        req.onsuccess = () => { if (req.result) rows.push(req.result); };
+      }
+    };
+    tx.oncomplete = () => resolve(rows);
     tx.onabort = () => reject(tx.error);
   });
 }
@@ -144,20 +201,38 @@ export function download(rows, json = false) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
-// A void is final, including when a phone reconnects with an older copy.
-export async function mergeRemote(records) {
-  if (!records.length) return;
+// Advance only after all of this page is committed. A newer local edit
+// stays in the queue even if the network just acknowledged an older version.
+export async function mergeRemote(records, cursor) {
+  if (!records.length) return [];
   const conn = await db;
   return new Promise((resolve, reject) => {
-    const tx = conn.transaction("sales", "readwrite");
+    const tx = conn.transaction(["sales", "pending", "sync"], "readwrite");
     const store = tx.objectStore("sales");
-    for (const sale of records) {
+    const changed = [];
+    const latest = new Map();
+    for (const r of records) if (newer(r, latest.get(r.id))) latest.set(r.id, r);
+    for (const sale of latest.values()) {
       const get = store.get(sale.id);
       get.onsuccess = () => {
-        if (newer(sale, get.result)) store.put(sale);
+        const local = get.result;
+        if (local && newer(local, sale)) return;
+        if (newer(sale, local)) {
+          store.put(sale);
+          changed.push(sale);
+        }
+        tx.objectStore("pending").delete(sale.id);
       };
     }
-    tx.oncomplete = () => resolve();
+    const sync = tx.objectStore("sync");
+    const prior = sync.get("cursor");
+    prior.onsuccess = () => {
+      if (cursor > (prior.result || 0)) sync.put(cursor, "cursor");
+    };
+    tx.oncomplete = () => {
+      resolve(changed);
+      if (changed.length) peers?.postMessage("changed");
+    };
     tx.onabort = () => reject(tx.error);
   });
 }

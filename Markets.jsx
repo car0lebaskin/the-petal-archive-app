@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
-import { keyFor, normalized } from "./Comparison";
+import { keyFor, normalized } from "./marketKey";
 import { read } from "./ledger";
 import { marketRequest } from "./Family";
 
@@ -39,6 +39,7 @@ export function useMarkets(rows, date, editing, session, write) {
   const [joined, prompt] = useState(false);
   const [pending, setPending] = useState(() => read(queue, []).length > 0);
   const [unavailable, failed] = useState(false);
+  const lastFetch = useRef(0);
   const running = useRef(false), again = useRef(false);
   const list = useMemo(() => distinct([
     ...rows.filter(r => r.date === date), ...saved, ...rows,
@@ -68,9 +69,12 @@ export function useMarkets(rows, date, editing, session, write) {
         const sent = new Set(batch.map(keyFor));
         const left = read(queue, []).filter(row => !sent.has(keyFor(row)));
         const next = distinct([...left, ...result.markets, ...read(cache, [])]);
-        write(cache, next);
-        setSaved(next);
-        write(queue, left);
+        if (JSON.stringify(next) !== JSON.stringify(read(cache, []))) {
+          write(cache, next);
+          setSaved(next);
+        }
+        if (batch.length) write(queue, left);
+        lastFetch.current = Date.now();
         setPending(!!left.length);
         failed(false);
         if (left.length && batch.length && !left.some(item => sent.has(keyFor(item)))) again.current = true;
@@ -86,7 +90,7 @@ export function useMarkets(rows, date, editing, session, write) {
     const wake = () => {
       if (!document.hidden && (editing || joined || read(queue, []).length)) refresh();
     };
-    refresh();
+    if (Date.now() - lastFetch.current > 5000 || read(queue, []).length) refresh();
     window.addEventListener("online", wake);
     document.addEventListener("visibilitychange", wake);
     const timer = setInterval(wake, 15000);

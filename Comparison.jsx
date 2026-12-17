@@ -3,10 +3,7 @@ import { ChevronRight, ChevronDown } from "lucide-react";
 import { rm, sum } from "./ledger";
 import { upsell } from "./pieces";
 
-const clean = (v) => (v || "").trim().replace(/\s+/g, " ");
-export const normalized = (v) => clean(v).toLowerCase();
-export const keyFor = (r) =>
-  JSON.stringify([r.eventName, r.location, r.organiser].map(normalized));
+import { clean, keyFor } from "./marketKey";
 const dayLabel = (date) =>
   new Date(date + "T12:00:00").toLocaleDateString("en-GB", {
     weekday: "short",
