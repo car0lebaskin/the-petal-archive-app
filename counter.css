@@ -2193,3 +2193,60 @@ main.shell > .dayNotice {
 .receiptCheck p { margin-block: 3px; font-size: 13px; }
 .editor .enter { animation-duration: 0.11s; }
 @media (prefers-reduced-motion: reduce) { .editor .enter { animation: none; } }
+
+/* Browsing a report is independent of the counter's trading date. */
+.filters .dateShortcut { color: var(--dark); font-weight: 650; font-size: 13px; }
+.reportDates {
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr) 44px;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.reportDates button { padding: 0; }
+.reportDates button:disabled { opacity: .4; }
+.reportPick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 13px;
+}
+.reportPick:focus-within { outline: 3px solid #ba8d45; }
+.reportPick select {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  opacity: 0;
+}
+.dayReport .hero { padding: 16px 20px; }
+.dayReport .amount { margin: 5px 0 12px; }
+.dayReport .stats { padding-top: 9px; }
+.reportPayments {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 6px;
+  margin-top: 9px;
+}
+.reportPayments div { background: #eaf0e8; padding: 10px 12px; border-radius: 13px; }
+.reportPayments b { font-size: 14px; }
+.reportPayments small { font-size: 12px; }
+.dayTabs { width: 100%; margin: 12px 0; }
+.dayTabs button { flex: 1; }
+.dayList { margin-top: 10px; padding: 12px 17px; }
+.dayList > .row { min-height: 38px; }
+.dayList .receiptFilters > summary { padding: 8px 0; font-size: 13px; color: var(--muted); border-top: none; }
+.receiptFilters summary svg:last-child { margin-left: auto; }
+.dayList .receiptFilters[open] .search { margin-bottom: 0; }
+@media (max-width: 370px) {
+  .reportPick { font-size: 13px; gap: 5px; }
+  .reportPayments div { padding: 8px; }
+  .filters:has(.dateShortcut) .switch button { padding-inline: 7px; }
+  .dayList { padding-inline: 12px; }
+}

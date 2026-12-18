@@ -6,12 +6,15 @@ import React, { useState } from "react";
 import {
   Download,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CalendarDays,
   Lightbulb,
   BarChart3,
   BookOpen,
   Search,
 } from "lucide-react";
-import { rm, sum, describe, download, ledger, read, revise } from "./ledger";
+import { today, rm, sum, describe, download, ledger, read, revise } from "./ledger";
 import Summary from "./Summary";
 export const inSession = (r, s, date) =>
   r.date === date && keyFor(r) === keyFor(s);
@@ -123,7 +126,7 @@ const product = {
   Letter: "letter",
   "Add-ons": "extras",
 };
-function Charts({ sales, comparison = sales, session, history }) {
+function Charts({ sales, comparison = sales, session, history, daily = false }) {
   const [field, F] = useState("Category"),
     [rev, V] = useState(false),
     [segment, G] = useState("age");
@@ -182,14 +185,14 @@ function Charts({ sales, comparison = sales, session, history }) {
   );
   return (
     <div className="charts">
-      <Summary rows={sales} title="Total revenue" subtitle="Sales overview" />
+      {!daily && <Summary rows={sales} title="Total revenue" subtitle="Sales overview" />}
       <Upsell sales={sales} />
-      <Comparison
+      {!daily && <Comparison
         key={history ? "session" : "all"}
         sales={comparison}
         session={session}
         history={history}
-      />
+      />}
       <article className="note">
         <h2>
           <Lightbulb />
@@ -399,6 +402,74 @@ function Paper({ rows }) {
     </details>
   );
 }
+// Report navigation never writes to the trading session or changes day locks.
+function previousDate(iso) {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+const formatDay = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+});
+const dayName = iso => formatDay.format(new Date(iso + "T00:00:00Z"));
+
+function DayReport({ rows, sales, days, active, viewed, pick, breakdown, toggle, manage }) {
+  const index = React.useMemo(() => {
+    const totals = new Map();
+    for (const r of rows) {
+      if (!r.date || !/^\d{4}-\d\d-\d\d$/.test(r.date)) continue;
+      totals.set(r.date, (totals.get(r.date) || 0) + (r.voided ? 0 : sum(r.items)));
+    }
+    const dates = [...new Set([active, viewed, ...Object.keys(days), ...totals.keys()])].sort().reverse();
+    return { totals, dates };
+  }, [rows, days, active, viewed]);
+  const { totals, dates } = index;
+  const at = dates.indexOf(viewed);
+  const payments = React.useMemo(() => {
+    const byMethod = new Map([["Cash",0], ["Card",0], ["Grab / QR",0]]);
+    for (const r of sales) {
+      const key = r.payment || "Other";
+      byMethod.set(key, (byMethod.get(key) || 0) + sum(r.items));
+    }
+    return [...byMethod];
+  }, [sales]);
+  return (
+    <section className="dayReport" aria-label="Sales by day">
+      <div className="reportDates">
+        <button aria-label="Previous trading day" disabled={!dates[at+1]}
+          onClick={() => pick(dates[at+1])}><ChevronLeft /></button>
+        <label className="reportPick">
+          <CalendarDays />{dayName(viewed)}<ChevronDown />
+          <select aria-label="Sales date" value={viewed} onChange={e => pick(e.target.value)}>
+            {dates.map(d => (
+              <option key={d} value={d}>
+                {dayName(d)} · {rm(totals.get(d) || 0)}{d === active ? " · Active" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button aria-label="Next trading day" disabled={!dates[at-1]}
+          onClick={() => pick(dates[at-1])}><ChevronRight /></button>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <Summary rows={sales} title="Total revenue"
+          subtitle={["All places", days[viewed] ? "Closed" : viewed === active ? "Active day" : "Open"].join(" · ")} />
+      </div>
+      <div className="reportPayments">
+        {payments.map(([method,amount]) => (
+          <div key={method}><small>{method}</small><b>{rm(amount)}</b></div>
+        ))}
+      </div>
+      {!manage && sales.length > 0 && (
+        <div className="switch dayTabs">
+          <button aria-pressed={!breakdown} onClick={() => toggle(false)}>Sales list</button>
+          <button aria-pressed={breakdown} onClick={() => toggle(true)}>Breakdown</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function Reports({
   rows,
   session,
@@ -441,18 +512,33 @@ export default function Reports({
       );
     }
   }
+  const [picked, setPicked] = useState("");
+  const [breakdown, toggle] = useState(false);
+  const [onlyAdd, only] = useState(false);
+  const daily = scope === "Day";
+  const viewed = daily && picked ? picked : date;
+  const yesterday = previousDate(today());
+  function resetList() {
+    only(false);
+    Q("");
+    L(15);
+  }
+  function pick(d) {
+    setPicked(d === date ? "" : d);
+    resetList();
+  }
   const pending = read("petal_archive_pending_queue_v1", []);
-  const filtered = rows.filter((r) =>
-    scope === "Day" ? r.date === date : scope === "Session"
+  const filtered = React.useMemo(() => rows.filter((r) =>
+    scope === "Day" ? r.date === viewed : scope === "Session"
       ? inSession(r, session, date)
       : (!place || normalized(r.location) === place) &&
         (!bazaar || normalized(r.eventName) === bazaar) &&
         (!from || r.date >= from) &&
         (!to || r.date <= to),
-  );
-  const sales = filtered.filter((r) => !r.voided);
-  const [onlyAdd, only] = useState(false);
-  const shown = filtered.filter(
+  ), [rows, scope, viewed, date, session, place, bazaar, from, to]);
+  const sales = React.useMemo(() => filtered.filter((r) => !r.voided), [filtered]);
+  const dayCharts = daily && breakdown && sales.length > 0 && !manage;
+  const shown = !onlyAdd && !search ? filtered : filtered.filter(
     (r) =>
       (!onlyAdd || upsell(r.items).count > 0) &&
       [
@@ -466,6 +552,23 @@ export default function Reports({
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+  const listControls = (<>
+        <button
+          className="onlyAdd"
+          aria-pressed={onlyAdd}
+          onClick={() => only(!onlyAdd)}
+        >
+          With add-ons
+        </button>
+        <label className="search">
+          <Search />
+          <input
+            placeholder="Find a piece, place or payment"
+            value={search}
+            onChange={(e) => Q(e.target.value)}
+          />
+        </label>
+  </>);
   if (demo)
     return (
       <div className="enter">
@@ -499,12 +602,18 @@ export default function Reports({
       <div className="row filters">
         <div className="switch">
           {["All sales", "Day", "Session"].map((v) => (
-            <button key={v} aria-pressed={scope === v} onClick={() => S(v)}>
+            <button key={v} aria-pressed={scope === v} onClick={() => { if (v !== scope) { S(v); resetList(); toggle(false); } }}>
               {v}
             </button>
           ))}
         </div>
-        {scope === "Day" ? <small>{date} · All places</small> : scope === "Session" ? (
+        {daily ? (
+          viewed !== date ? (
+            <button className="quiet dateShortcut" onClick={() => pick(date)}>Active day</button>
+          ) : yesterday !== date ? (
+            <button className="quiet dateShortcut" onClick={() => pick(yesterday)}>Yesterday</button>
+          ) : null
+        ) : scope === "Session" ? (
           <small>
             {[date, session.eventName, session.location]
               .filter(Boolean)
@@ -563,7 +672,9 @@ export default function Reports({
           </details>
         )}
       </div>
-      {!manage &&
+      {daily && <DayReport {...{ rows, sales, days, viewed, pick, breakdown, toggle, manage }} active={date} />}
+      {dayCharts && <Charts key={viewed} sales={sales} daily session={session} />}
+      {!manage && !daily &&
         (sales.length ? (
           <Charts
             sales={sales}
@@ -594,33 +705,25 @@ export default function Reports({
       {!manage && scope === "Session" && !sales.length && (
         <Comparison sales={rows} session={session} history />
       )}
-      <article className="ledger">
+      {!dayCharts && <article key={daily ? viewed : scope} className={daily ? "ledger dayList" : "ledger"}>
         <div className="row">
           <h2>
             <BookOpen />
-            Ledger
+            {daily ? "Receipts" : "Ledger"}
           </h2>
-          <button className="quiet" onClick={() => day(date)}>
-            Day close
-          </button>
+          {daily && viewed !== date ? <small>{dayName(viewed)}</small> : (
+            <button className="quiet" onClick={() => day(date)}>Day close</button>
+          )}
         </div>
-        <button
-          className="onlyAdd"
-          aria-pressed={onlyAdd}
-          onClick={() => only(!onlyAdd)}
-        >
-          With add-ons
-        </button>
-        <label className="search">
-          <Search />
-          <input
-            placeholder="Find a piece, place or payment"
-            value={search}
-            onChange={(e) => Q(e.target.value)}
-          />
-        </label>
-        {!shown.length && <p>No matching sales</p>}
-        {shown.length > 0 && <Paper rows={shown} />}
+        {daily && filtered.length > 0 && (
+          <details className="receiptFilters">
+            <summary><Search /> Search and filter{onlyAdd || search ? " · " + shown.length + " results" : ""}<ChevronDown /></summary>
+            {listControls}
+          </details>
+        )}
+        {!daily && listControls}
+        {!shown.length && <p>{daily && !filtered.length ? "No sales recorded for this date." : "No matching sales"}</p>}
+        {!daily && shown.length > 0 && <Paper rows={shown} />}
         {shown.slice(0, limit).map((r) => (
           <details key={r.id} className="receipt">
             <summary>
@@ -633,7 +736,7 @@ export default function Reports({
                   </small>
                 )}
                 <small>
-                  {r.date} ·{" "}
+                  {!daily && r.date + " · "}
                   {new Date(r.time).toLocaleTimeString("en-GB", {
                     timeZone: "Asia/Kuala_Lumpur",
                     timeStyle: "short",
@@ -668,16 +771,19 @@ export default function Reports({
         {shown.length > limit && (
           <button onClick={() => L(limit + 15)}>More sales</button>
         )}
-        <p>
-          Export includes voided rows marked “Void”. Charts exclude them. Back
-          up this device before clearing browser data.
-        </p>
+        {daily && shown.some(r => !r.voided) && <Paper rows={shown} />}
+        {daily ? filtered.some(r => r.voided) && (
+          <p>Voided receipts are listed and exported but excluded from revenue.</p>
+        ) : (
+          <p>Export includes voided rows marked “Void”. Charts exclude them. Back
+          up this device before clearing browser data.</p>
+        )}
         {pending.length > 0 && (
           <button onClick={() => download(pending, true)}>
             Export previous queue ({pending.length})
           </button>
         )}
-      </article>
+      </article>}
     </div>
   );
 }
