@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, Loader2, X, RefreshCw, Copy } from "lucide-react";
 import { pendingSales, savedCursor, listenForChanges, mergeRemote, stamp } from "./ledger";
 
+import { choiceBatch, acceptChoices, choiceWrite } from "./choiceSync";
+
 const endpoint = "/api/family";
 const storage = "tpa-family-v1";
 const clean = (s) => s.trim().toLowerCase().replace(/[\s-]/g, "");
@@ -194,10 +196,29 @@ export default function Family({ receive, reload, acceptDays, wakeId, onJoin }) 
       // Pull before pushing to reconcile local offline changes against remote voids.
       let closed = {},
         blocked = new Set();
-      async function exchange(batch = []) {
+      let choicesPending = false;
+      async function exchange(batch = [], includeChoices = false) {
         let result;
         do {
-          result = await call(code, cursor.current, batch);
+          if (includeChoices) {
+            includeChoices = false;
+            const fields = choiceBatch();
+            try {
+              result = await request({ access_code: code, since_rev: cursor.current, changes: [], ...fields });
+            } catch (err) {
+              // A choice error must never block pending receipts or day updates.
+              if (err.message !== "server") throw err;
+              result = await call(code, cursor.current);
+              choicesPending = true;
+            }
+            try {
+              const left = acceptChoices(result);
+              if (left) {
+                choicesPending = true;
+                if (fields.choice_changes.length === 50 && result.choices) again.current = true;
+              }
+            } catch { choicesPending = true; }
+          } else result = await call(code, cursor.current, batch);
           if (result.days) {
             closed = result.days;
             acceptDays(result);
@@ -209,7 +230,7 @@ export default function Family({ receive, reload, acceptDays, wakeId, onJoin }) 
           if (changed.length) receive(changed);
         } while (result.more);
       }
-      await exchange();
+      await exchange([], true);
       const queued = await pendingSales();
       setCount(queued.length);
       const pending = queued.filter((r) => {
@@ -226,7 +247,8 @@ export default function Family({ receive, reload, acceptDays, wakeId, onJoin }) 
       setStatus(
         blocked.size
           ? "Pending · reopen " + [...blocked].join(", ")
-          : remaining.length ? "Sync pending · saved locally" : "Family synced",
+          : remaining.length ? "Sync pending · saved locally"
+          : choicesPending ? "Choice sync pending" : "Family synced",
       );
     } catch (e) {
       pendingSales().then(q => setCount(q.length)).catch(() => {});
@@ -249,6 +271,11 @@ export default function Family({ receive, reload, acceptDays, wakeId, onJoin }) 
       if (!document.hidden) sync();
     };
     const interval = setInterval(wake, 10000);
+    const edited = () => {
+      if (navigator.onLine) setStatus("Syncing");
+      sync();
+    };
+    window.addEventListener(choiceWrite, edited);
     window.addEventListener("focus", wake);
     navigator.serviceWorker?.addEventListener("message", wake);
     window.addEventListener("online", wake);
@@ -256,6 +283,7 @@ export default function Family({ receive, reload, acceptDays, wakeId, onJoin }) 
     document.addEventListener("visibilitychange", wake);
     return () => {
       clearInterval(interval);
+      window.removeEventListener(choiceWrite, edited);
       window.removeEventListener("focus", wake);
       navigator.serviceWorker?.removeEventListener("message", wake);
       window.removeEventListener("online", wake);

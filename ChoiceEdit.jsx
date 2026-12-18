@@ -1,9 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { X, Minus, RotateCcw, Trash2 } from "lucide-react";
-import { read } from "./ledger";
+import { changeChoice, choiceView, normalize, paired, watchChoices } from "./choiceSync";
 
-const storeKey = "tpa-product-choices-v1";
-const normalize = (v) => v.trim().replace(/\s+/g, " ").toLowerCase();
 const matches = (a, b) => !!a && !!b && normalize(a) === normalize(b);
 const contains = (list, v) => list.some((name) => matches(name, v));
 
@@ -58,9 +56,10 @@ function useHold(step, editing, edit) {
     },
   };
 }
-// A sale is a snapshot. Choice visibility belongs to this device's picker.
+// Shared visibility only affects the picker. Preserve details already selected.
 export function useChoiceEdit(category, step, clearValue) {
-  const [prefs, setPrefs] = useState(() => read(storeKey, {}));
+  const [{ fields: prefs, pending }, setPrefs] = useState(choiceView);
+  useEffect(() => watchChoices(() => setPrefs(choiceView())), []);
   const [editing, edit] = useState(false);
   const hold = useHold(step, editing, edit);
   const [target, ask] = useState(null);
@@ -85,25 +84,14 @@ export function useChoiceEdit(category, step, clearValue) {
   }, [editing]);
   function update(field, name, hide) {
     const key = field === "style" ? field + "-" + category : field;
-    const latest = read(storeKey, prefs);
-    const { removed = [], restored = [] } = latest[key] || {};
-    const without = (list) => list.filter((v) => !matches(v, name));
-    const changed = {
-      ...latest,
-      [key]: {
-        removed: hide ? [...without(removed), name] : without(removed),
-        restored: hide ? without(restored) : [...without(restored), name],
-      },
-    };
     try {
-      localStorage.setItem(storeKey, JSON.stringify(changed));
+      changeChoice(key, name, hide);
     } catch {
       setError(
         "Could not save the choices on this phone. Check available storage.",
       );
       return false;
     }
-    setPrefs(changed);
     setError("");
     return true;
   }
@@ -122,7 +110,9 @@ export function useChoiceEdit(category, step, clearValue) {
       },
       restore: (v) => update(key, v, false),
       use(v) {
-        return !contains(removed, v) || update(key, v, false);
+        if (!contains(removed, v)) return true;
+        if (paired() && !confirm("Restore “" + v + "” on all connected phones?")) return false;
+        return update(key, v, false);
       },
       request: (name, title, selected) => ask({ name, title, key, selected }),
     };
@@ -134,6 +124,13 @@ export function useChoiceEdit(category, step, clearValue) {
   }
   const prompt = (
     <>
+      {editing && paired() && (
+        <small role="status" className="choiceSync">
+          {pending
+            ? "Saved on this phone · Waiting to sync choices"
+            : "Removing or restoring a choice updates all connected phones."}
+        </small>
+      )}
       {error && !target && <p role="alert">{error}</p>}
       <dialog
         className="pair deleteChoice"
@@ -154,7 +151,7 @@ export function useChoiceEdit(category, step, clearValue) {
               </button>
             </div>
             <p>
-              This removes it from {target.title} on this phone.
+              This removes it from {target.title} on {paired() ? "all connected phones" : "this phone"}.
               {target.selected
                 ? " It also clears the selection on this item."
                 : ""}{" "}

@@ -27,12 +27,15 @@ export default async function handler(req, res) {
   )
     return res.status(405).end();
   const claiming = !probe && req.body?.setup_code !== undefined;
+  const pull = probe ? req.query?.health === "choices" : req.body?.choice_changes !== undefined;
   const markets = probe ? req.query?.health === "markets" : req.body?.market_changes !== undefined;
   const prices = !probe && req.body?.price_changes !== undefined;
   const body = probe
-    ? markets
-      ? { access_code: "unpaired", market_changes: [] }
-      : { access_code: "unpaired", since_rev: 0, changes: [] }
+    ? pull
+      ? { access_code: "unpaired", since_rev: 0, choice_rev: 0, choice_changes: [] }
+      : markets
+        ? { access_code: "unpaired", market_changes: [] }
+        : { access_code: "unpaired", since_rev: 0, changes: [] }
     : req.body;
   try {
     if (probe && req.query?.health === "alerts") {
@@ -47,8 +50,13 @@ export default async function handler(req, res) {
       return res.status(answer.status).json(await answer.json());
     }
     const { device_id, ...rpc } = body;
+    if (pull) {
+      if (rpc.changes !== undefined && (!Array.isArray(rpc.changes) || rpc.changes.length))
+        return res.status(400).json({error:"Separate choice and receipt writes"});
+      delete rpc.changes;
+    }
     const response = await fetch(
-      claiming
+      pull ? endpoint.replace("petal_sync", "petal_pull") : claiming
         ? endpoint.replace("petal_sync", "petal_claim")
         : markets
           ? endpoint.replace("petal_sync", "petal_markets")
