@@ -176,14 +176,17 @@ function Choices({
     </section>
   );
 }
-function CheckoutCustomer({panel, draft, children}) {
-  const [loaded, setLoaded] = useState(false);
+const customerFields = { gender: "gender", race: "background", age: "age group" };
+function CheckoutCustomer({panel, draft, missing, children}) {
+  const [loaded, setLoaded] = useState(missing.length > 0);
   return (
-    <details ref={panel} className="profile checkoutCustomer"
+    <details ref={panel} className="profile checkoutCustomer" open={missing.length > 0}
       onToggle={e => { if (e.currentTarget.open) setLoaded(true); }}>
       <summary>
         Customer
-        <small>{[draft.gender, draft.race, draft.age].filter(Boolean).join(" / ") || "Optional"}</small>
+        <small aria-live="polite">{missing.length
+          ? "Required · " + (3 - missing.length) + " of 3"
+          : [draft.gender, draft.race, draft.age].join(" / ")}</small>
         <ChevronDown />
       </summary>
       {loaded && children}
@@ -882,7 +885,10 @@ export default function Counter() {
     );
   }
   const saleStats = upsell(items);
-  const valid = total > 0 && items.every(complete);
+  const missingCustomer = Object.keys(customerFields).filter(key =>
+    typeof draft[key] !== "string" || !draft[key].trim());
+  const priced = total > 0 && items.every(complete);
+  const valid = priced && missingCustomer.length === 0;
   const stage = ["Sale", "Edit", "Total"].indexOf(page);
   const customer = useRef(null);
   const [repeatId, markRepeat] = useState(null);
@@ -1238,7 +1244,7 @@ export default function Counter() {
                       </button>
                     </div>
                     {undoRepeat}
-                    <CheckoutCustomer panel={customer} draft={draft}>
+                    <CheckoutCustomer panel={customer} draft={draft} missing={missingCustomer}>
                       {profile("gender", "Gender", ["F", "M"])}
                       <Background value={draft.race} rows={rows} on={race => patch({ race })} />
                       {profile("age", "Age", ["10s", "20s", "30s", "40s", "50s", "60+"])}
@@ -1383,7 +1389,19 @@ export default function Counter() {
                       <Plus />
                       Add separate item
                     </button>
-                    <div className="actions">
+                    <div className="actions checkoutActions">
+                      {priced && draft.payment && missingCustomer.length > 0 && (
+                        <button className="quiet missingCustomer" onClick={() => {
+                          customer.current.open = true;
+                          const index = Object.keys(customerFields).indexOf(missingCustomer[0]);
+                          const group = customer.current.querySelectorAll(".group")[index];
+                          group?.scrollIntoView({block:"center"});
+                          group?.querySelector("button")?.focus({preventScroll:true});
+                        }}>
+                          Choose {customerFields[missingCustomer[0]]} to save
+                          <ChevronRight />
+                        </button>
+                      )}
                       <button
                         className="dark"
                         disabled={

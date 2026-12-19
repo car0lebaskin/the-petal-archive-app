@@ -54,7 +54,7 @@ with sync_playwright() as pw:
  assert 'White' not in p.locator('.rail').inner_text()
  tap('Other')
  p.get_by_label('Enter flower colour').fill('Lilac')
- tap('Use','Done','Cash','95','Save sale · RM 95')
+ tap('Use','Done','F','Malay','30s','Cash','95','Save sale · RM 95')
  p.locator('.repeat').first.wait_for()
  p.reload()
  tap('Necklace','Snake','Round','Plain','STG')

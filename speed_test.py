@@ -89,8 +89,7 @@ with sync_playwright() as pw:
  assert one.get_by_role('heading',name='Add item').is_visible()
  ring(one)
  tap(one,'Done')
- one.locator('.checkoutCustomer summary').tap()
- tap(one,'F','Cash')
+ tap(one,'F','Malay','30s','Cash')
  for i in (1,2):one.get_by_label('Price '+str(i),exact=True).fill('89')
  tap(one,'Save sale · RM 178')
  synced(one)
@@ -108,7 +107,7 @@ with sync_playwright() as pw:
  assert not two.get_by_role('button',name='Edit last sale').count()
  def single(p,amount):
   ring(p)
-  tap(p,'Done','Cash')
+  tap(p,'Done','F','Malay','30s','Cash')
   p.get_by_label('Price 1',exact=True).fill(str(amount))
   tap(p,'Save sale · RM '+str(amount))
  single(one,89)

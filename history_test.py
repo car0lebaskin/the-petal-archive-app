@@ -113,5 +113,14 @@ with sync_playwright() as pw:
     assert sort.input_value()=='oldest'
     tap('Active day')
     assert sequence()==['#1']
+    # Historical receipts can be viewed before the first full edit.
+    p.locator('.receipt summary').first.tap()
+    tap('Edit sale')
+    save = p.get_by_role('button',name='Save changes · RM 89',exact=True)
+    assert save.is_disabled()
+    tap('F','Malay','30s')
+    assert save.is_enabled()
+    tap('Save changes · RM 89')
+    p.get_by_text('Sale updated · RM 89').wait_for()
     assert not errors,errors
     print("Daily history, offline navigation, receipts, export and locked dates passed")

@@ -20,7 +20,6 @@ with sync_playwright() as pw:
  tap('Set place','The Campus','Save details','Necklace')
  shot('details')
  tap('Snake','Round','Alphabet','STG','P','H','Done')
- p.locator('.checkoutCustomer summary').tap()
  tap('F','Malay','30s','Card','95')
  shot('check')
  tap('Add-on','Pendant','Round','Alphabet','STU','P','N','Done','75')

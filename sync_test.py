@@ -36,7 +36,7 @@ with sync_playwright() as pw:
   tap(p,'Connect and sync')
   p.get_by_role('button',name='Family synced').wait_for()
  first=phone()
- tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Cash','89','Save sale · RM 89')
+ tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','F','Malay','30s','Cash','89','Save sale · RM 89')
  join(first,'a'*32)
  first.wait_for_timeout(400)
  assert len(backend['log'])==1
@@ -79,7 +79,7 @@ with sync_playwright() as pw:
   page.get_by_role('button',name='Family synced',exact=True).wait_for(state='attached')
  tap(first,'Sale','Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done')
  assert first.locator('.quick button').first.inner_text()=='107.50'
- tap(first,'Cash','107.50','Save sale · RM 107.50')
+ tap(first,'M','Chinese','20s','Cash','107.50','Save sale · RM 107.50')
  synced(first)
  original=backend['log'][-1]
  assert original['payment']=='Cash'
@@ -109,7 +109,7 @@ with sync_playwright() as pw:
  first.locator('.paymentLink').filter(has_text='Grab / QR').wait_for()
  tap(first,'Sale','Necklace','Paperclip','Oval','Plain','STG','MOP','Blue','Done')
  assert first.locator('.quick button').first.inner_text()=='105'
- tap(first,'Card','105','Save sale · RM 105')
+ tap(first,'F','Japanese','30s','Card','105','Save sale · RM 105')
  synced(first)
  target=backend['log'][-1]
  first.context.set_offline(True)

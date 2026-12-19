@@ -2348,3 +2348,10 @@ main.shell > .dayNotice {
 .ledger .receipt .paymentLink svg { width: 13px; height: 13px; transform: none; }
 .paymentEdit .payment { margin: 16px 0 0; }
 .paymentEdit .payment button { min-height: 52px; }
+.checkoutActions { flex-wrap: wrap; gap: 0; }
+.checkoutActions .missingCustomer {
+  width: 100%;
+  font-size: 14px;
+  color: var(--dark);
+}
+.checkoutActions .missingCustomer svg { width: 16px; }

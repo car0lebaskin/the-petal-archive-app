@@ -62,7 +62,7 @@ with sync_playwright() as pw:
   tap(p,'Connect and sync')
   p.get_by_role('button',name='Family synced').wait_for()
  first=phone()
- tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Cash','89','Save sale · RM 89')
+ tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','F','Malay','30s','Cash','89','Save sale · RM 89')
  join(first,'a'*32)
  first.wait_for_timeout(400)
  assert len(backend['log'])==1
@@ -153,7 +153,7 @@ with sync_playwright() as pw:
  assert market(member)==expected
  member.on("dialog",lambda d:d.accept())
  for device in (owner,member):
-  tap(device,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Cash','89','Save sale · RM 89')
+  tap(device,'Ring','Signet','Round','Plain','STG','P','Blue','Done','F','Malay','30s','Cash','89','Save sale · RM 89')
   device.wait_for_timeout(550)
  assert len(backend['log'])==2
  for r in backend['log']:
