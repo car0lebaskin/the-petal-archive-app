@@ -201,7 +201,7 @@ function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }
       ? [
           opt(
             "style",
-            "Style",
+            c === "Ring" || c === "Earring" ? c + " style" : "Style",
             {
               Ring: ["Adjustable", "Signet", "CZ"],
               Earring: ["Stud", "Hoop", "Hook", "Dangle"],
