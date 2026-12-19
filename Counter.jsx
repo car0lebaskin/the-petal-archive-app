@@ -14,6 +14,8 @@ import { registerId, matches, findPair, pairKey } from "./duplicates";
 import React, { useEffect, useState, useRef, useMemo, lazy, Suspense } from "react";
 import {
   ChevronRight,
+  ChevronDown,
+  Star,
   ChevronLeft,
   ArrowRight,
   ShoppingBag,
@@ -174,6 +176,38 @@ function Choices({
     </section>
   );
 }
+function CheckoutCustomer({panel, draft, children}) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <details ref={panel} className="profile checkoutCustomer"
+      onToggle={e => { if (e.currentTarget.open) setLoaded(true); }}>
+      <summary>
+        Customer
+        <small>{[draft.gender, draft.race, draft.age].filter(Boolean).join(" / ") || "Optional"}</small>
+        <ChevronDown />
+      </summary>
+      {loaded && children}
+    </details>
+  );
+}
+
+function PriceButtons({entries, item, history, choose}) {
+  const { amounts, match } = suggestedPrices(entries, item, history);
+  return (
+    <div className="options quick scrollRow" key={match || "prices"}>
+      {amounts.map(n => (
+        <button key={n} aria-pressed={item.price === n}
+          className={match === n ? "priceMatch" : undefined}
+          aria-description={match === n ? "Suggested by price guide" : undefined}
+          onClick={() => choose(n)}>
+          {match === n && <Star aria-hidden="true" />}
+          {n === "0" ? "Free" : n}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
@@ -699,15 +733,16 @@ export default function Counter() {
     [closed, dayRows, register, ignored]);
   const last = lastSave && !closed && !items.length && dayRows.find(r =>
     r.id === lastSave.id && stamp(r) === stamp(lastSave));
-  async function voidDuplicate(r) {
+  async function voidReceipt(r, duplicate = false) {
     if (lock.current || latestDay.current.days[r.date] ||
         !confirm("Void the " + rm(sum(r.items)) + " sale at " + saleTime(r) + (r.register === register ? " on this phone" : " on the other phone") +
-          "? The other receipt will stay in the ledger.")) return;
+          (duplicate ? "? The other receipt will stay in the ledger." : "? This removes it from revenue and keeps a voided receipt."))) return;
     lock.current = true;
     try {
       const updated = revise(r, {voided:true});
       await ledger(updated, r);
       receive([updated]);
+      if (r.id === lastSave?.id) remember(null);
       M("Sale voided · " + rm(sum(r.items)));
     } catch {
       await reload();
@@ -798,10 +833,8 @@ export default function Counter() {
       requestAnimationFrame(() => document.querySelector(".entry .grid")?.scrollIntoView({block:"center"}));
       return;
     }
-    const dest =
-      editor.returnTo === "Total" || draft.payment ? "Total" : "Customer";
-    go(dest);
-    if (dest === "Total" && i.parentId)
+    go("Total");
+    if (i.parentId)
       requestAnimationFrame(() => {
         document
           .getElementById("piece-" + i.lineId)
@@ -850,8 +883,8 @@ export default function Counter() {
   }
   const saleStats = upsell(items);
   const valid = total > 0 && items.every(complete);
-  const stage = ["Sale", "Edit", "Customer", "Total"].indexOf(page);
-  const next = () => go("Total");
+  const stage = ["Sale", "Edit", "Total"].indexOf(page);
+  const customer = useRef(null);
   const [repeatId, markRepeat] = useState(null);
   const repeated = items.findIndex((x) => x.lineId === repeatId);
   const undoRepeat =
@@ -877,7 +910,7 @@ export default function Counter() {
     const lineId = crypto.randomUUID();
     markRepeat(lineId);
     patch({ items: [...items, { ...x, lineId }] });
-    go(draft.payment ? "Total" : "Customer");
+    go("Total");
   };
   const guide = usePriceGuide(page);
   const showHome = page === "Sale";
@@ -891,8 +924,11 @@ export default function Counter() {
     )
       return;
     if (page === "Edit") return swipe.current?.(direction);
-    if (page === "Customer") return direction > 0 ? next() : back();
-    if (page === "Total" && direction < 0) return go("Customer");
+    if (page === "Total" && customer.current) {
+      customer.current.open = direction < 0;
+      if (direction < 0) customer.current.scrollIntoView({block:"nearest"});
+      return;
+    }
     const tab = nav.findIndex(
       ([name]) => name === (page === "InsightsSession" ? "Insights" : page),
     );
@@ -994,7 +1030,7 @@ export default function Counter() {
                   {r.items.map((item,j) => <p key={j}>{isExtra(item) ? "+ " : ""}{item.category} · {describe(item)} · {rm(item.cents)}</p>)}
                 </div>
               ))}
-              <button className="wide" onClick={() => voidDuplicate(pair[0])}>Void sale at {saleTime(pair[0])} · {pair[0].register === register ? "This phone" : "Other phone"}</button>
+              <button className="wide" onClick={() => voidReceipt(pair[0], true)}>Void sale at {saleTime(pair[0])} · {pair[0].register === register ? "This phone" : "Other phone"}</button>
             </details>
             <button className="quiet" onClick={() => {
               const checked = [pairKey(...pair), ...ignored].slice(0, 100);
@@ -1007,7 +1043,12 @@ export default function Counter() {
           <div role="status" className="savedReceipt">
             <Check />
             <span>{message || "Last sale · " + rm(sum(last.items))}</span>
-            {showHome && last && (!message || message.startsWith("Saved on this phone") || message.startsWith("Sale updated")) && <button onClick={() => correct(last, true)}>Edit last sale</button>}
+            {showHome && last && (!message || message.startsWith("Saved on this phone") || message.startsWith("Sale updated")) && (
+              <div className="lastActions">
+                <button onClick={() => correct(last, true)}>Edit last sale</button>
+                <button onClick={() => voidReceipt(last)}>Undo last sale</button>
+              </div>
+            )}
           </div>
         )}
         {page === "Day" && (
@@ -1098,7 +1139,7 @@ export default function Counter() {
               {showHome && items.length > 0 && (
                 <button
                   className="dark wide draft"
-                  onClick={() => go(draft.payment ? "Total" : "Customer")}
+                  onClick={() => go("Total")}
                 >
                   Resume sale · {items.length}{" "}
                   {items.length === 1 ? "item" : "items"} <ArrowRight />
@@ -1120,7 +1161,7 @@ export default function Counter() {
             </aside>
             <div className="entry">
               <div className="steps">
-                {["Item", "Details", "Customer", "Total"].map((v, i) => (
+                {["Item", "Details", "Checkout"].map((v, i) => (
                   <React.Fragment key={v}>
                     {i > 0 && <ChevronRight />}
                     <span
@@ -1188,59 +1229,20 @@ export default function Counter() {
                     save={openItem}
                   />
                 )}
-                {page === "Customer" && (
-                  <div className="panel profile">
-                    <div className="row">
-                      <h1>Customer</h1>
-                      <button className="quiet" onClick={back}>
-                        <Plus />
-                        Add item
-                      </button>
-                    </div>
-                    {undoRepeat}
-                    <small>One profile per sale · Optional</small>
-                    {profile("gender", "Gender", ["F", "M"])}
-                    <Background
-                      value={draft.race}
-                      rows={rows}
-                      on={(race) => patch({ race })}
-                    />
-                    {profile("age", "Age", [
-                      "10s",
-                      "20s",
-                      "30s",
-                      "40s",
-                      "50s",
-                      "60+",
-                    ])}
-                    <div className="actions">
-                      <button
-                        onClick={() => edit(items.at(-1), items.length - 1)}
-                      >
-                        <ChevronLeft />
-                        Details
-                      </button>
-                      <button className="dark" onClick={next}>
-                        Payment <ArrowRight />
-                      </button>
-                    </div>
-                  </div>
-                )}
                 {page === "Total" && (
-                  <div className="panel">
+                  <div className="panel checkout">
                     <div className="row">
                       <h1>{editing ? "Edit sale" : "Checkout"}</h1>
-                      <button className="quiet" onClick={() => go("Customer")}>
-                        <Pencil />
-                        Customer
+                      <button className="quiet" onClick={back}>
+                        <Plus /> Add item
                       </button>
                     </div>
                     {undoRepeat}
-                    <small>
-                      {[draft.gender, draft.race, draft.age]
-                        .filter(Boolean)
-                        .join(" / ") || "Profile skipped"}
-                    </small>
+                    <CheckoutCustomer panel={customer} draft={draft}>
+                      {profile("gender", "Gender", ["F", "M"])}
+                      <Background value={draft.race} rows={rows} on={race => patch({ race })} />
+                      {profile("age", "Age", ["10s", "20s", "30s", "40s", "50s", "60+"])}
+                    </CheckoutCustomer>
                     {editing && (
                       <details className="editPlace">
                         <summary>
@@ -1352,26 +1354,10 @@ export default function Counter() {
                             }}
                           />
                         </label>
-                        <div className="options quick scrollRow">
-                          {unique([
-                            ...(x.parentId ? ["0"] : []),
-                            ...suggestedPrices(guide.entries, x, history),
-                          ]).map((n) => (
-                            <button
-                              key={n}
-                              aria-pressed={x.price === n}
-                              onClick={() =>
-                                update(i, {
-                                  price: n,
-                                  unknown: false,
-                                  cents: Math.round(Number(n) * 100),
-                                })
-                              }
-                            >
-                              {n === "0" ? "Free" : n}
-                            </button>
-                          ))}
-                        </div>
+                        <PriceButtons entries={guide.entries} item={x} history={history}
+                          choose={price => update(i, {
+                            price, unknown: false, cents: Math.round(Number(price) * 100),
+                          })} />
                         <Extras
                           x={x}
                           items={items}
@@ -1436,9 +1422,9 @@ export default function Counter() {
         {(page.startsWith("Insights") || page === "Ledger") && (
           <Reports
             key={page}
-            initialScope={page === "InsightsSession" ? "Day" : "All sales"}
+            initialScope={page === "Insights" ? "All sales" : "Day"}
             manage={page === "Ledger"}
-            {...{ rows, allRows, session, date, reload, days, day, correct }}
+            {...{ rows, allRows, session, date, reload, days, day, correct, receive }}
           />
         )}
         </Suspense>

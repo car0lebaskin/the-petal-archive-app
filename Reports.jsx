@@ -14,6 +14,8 @@ import {
   BookOpen,
   Search,
   ArrowDownUp,
+  Pencil,
+  X,
 } from "lucide-react";
 import { byTime, saleNumbers, today, rm, sum, describe, download, ledger, read, revise } from "./ledger";
 import Summary from "./Summary";
@@ -36,14 +38,10 @@ const palette = [
   "#bf7375",
   "#788ba2",
 ];
-const hour = (r) =>
-  Number(
-    new Date(r.time).toLocaleString("en-GB", {
-      hour: "2-digit",
-      hourCycle: "h23",
-      timeZone: "Asia/Kuala_Lumpur",
-    }),
-  );
+const localHour = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit", hourCycle: "h23", timeZone: "Asia/Kuala_Lumpur",
+});
+const hour = r => Number(localHour.format(new Date(r.time)));
 const clock = (h) => (h % 12 || 12) + (h % 24 < 12 ? "am" : "pm");
 const tally = (a, key, measure = () => 1) => {
   const m = new Map();
@@ -127,7 +125,7 @@ const product = {
   Letter: "letter",
   "Add-ons": "extras",
 };
-function Charts({ sales, comparison = sales, session, history, daily = false }) {
+const Charts = React.memo(function Charts({ sales, comparison = sales, session, history, daily = false }) {
   const [field, F] = useState("Category"),
     [rev, V] = useState(false),
     [segment, G] = useState("age");
@@ -333,15 +331,16 @@ function Charts({ sales, comparison = sales, session, history, daily = false }) 
       )}
     </div>
   );
-}
+});
 function Paper({ rows }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="sheetWrap">
+    <details className="sheetWrap" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>
         View as paper sheet
         <ChevronDown />
       </summary>
-      <div className="sheet" tabIndex={0}>
+      {open && <div className="sheet" tabIndex={0}>
         <table>
           <thead>
             <tr>
@@ -396,7 +395,7 @@ function Paper({ rows }) {
               )}
           </tbody>
         </table>
-      </div>
+      </div>}
       <small>
         Completed sales only · Each total appears on the last piece.
       </small>
@@ -506,6 +505,7 @@ export default function Reports({
   days,
   day,
   correct,
+  receive,
   manage,
 }) {
   const [demo, D] = useState(false);
@@ -516,6 +516,34 @@ export default function Reports({
     [to, T] = useState(""),
     [limit, L] = useState(15),
     [search, Q] = useState("");
+  const [paymentSale, selectSale] = useState(null);
+  const paymentDialog = React.useRef(null);
+  const [savingPayment, setSavingPayment] = useState(false);
+  React.useEffect(() => {
+    if (paymentSale) paymentDialog.current.showModal();
+  }, [paymentSale]);
+  async function changePayment(payment) {
+    const sale = paymentSale;
+    if (!sale || savingPayment) return;
+    if (days[sale.date] || sale.voided) {
+      selectSale(null);
+      alert("This sale is locked. Review the latest ledger.");
+      return;
+    }
+    if (payment === sale.payment) return selectSale(null);
+    setSavingPayment(true);
+    try {
+      const updated = revise(sale, {payment});
+      await ledger(updated, sale);
+      receive([updated]);
+    } catch {
+      await reload();
+      alert("Payment unchanged. Review the latest receipt and try again.");
+    } finally {
+      setSavingPayment(false);
+      selectSale(null);
+    }
+  }
   async function remove(r, del) {
     if (
       !confirm(
@@ -632,6 +660,24 @@ export default function Reports({
           Export CSV
         </button>
       </div>
+      {paymentSale && (
+        <dialog className="pair paymentEdit" ref={paymentDialog} aria-label="Change payment"
+          onCancel={e => savingPayment ? e.preventDefault() : selectSale(null)}>
+          <div className="row">
+            <h2>Change payment</h2>
+            <button className="quiet close" aria-label="Cancel payment change"
+              disabled={savingPayment} onClick={() => selectSale(null)}><X /></button>
+          </div>
+          <p>#{numbers.get(paymentSale.id)} · {dayName(paymentSale.date)} · {rm(sum(paymentSale.items))}</p>
+          <small>Choose a method to save the change.</small>
+          <div className="payment">
+            {["Grab / QR","Card","Cash"].map(method =>
+              <button key={method} aria-pressed={method === paymentSale.payment}
+                disabled={savingPayment} onClick={() => changePayment(method)}>{method}</button>
+            )}
+          </div>
+        </dialog>
+      )}
       <div className="row filters">
         <div className="switch">
           {["All sales", "Day", "Session"].map((v) => (
@@ -793,10 +839,22 @@ export default function Reports({
                     timeZone: "Asia/Kuala_Lumpur",
                     timeStyle: "short",
                   })}{" "}
-                  · {r.location} · {r.payment}
+                  {r.location && "· " + r.location}
                 </small>
               </span>
-              <b>{r.voided ? "Void" : rm(sum(r.items))}</b>
+              <span className="receiptAmount">
+                <b>{r.voided ? "Void" : rm(sum(r.items))}</b>
+                {days[r.date] || r.voided ? <small>{r.payment}</small> : (
+                  <button className="paymentLink" aria-label={"Change payment for sale #" + numbers.get(r.id) + " · " + r.payment}
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      selectSale(r);
+                    }}>
+                    {r.payment || "Payment"} <Pencil aria-hidden="true" />
+                  </button>
+                )}
+              </span>
               <ChevronDown />
             </summary>
             <p>

@@ -21,7 +21,7 @@ with sync_playwright() as pw:
  shot('exit')
  tap('Exit')
  assert not p.locator('.draft').count()
- tap('Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done','Exit','Resume sale · 1 item','Payment','Cash','95','Exit','Resume sale · 1 item','Add-on','Pendant','Round','Exit','Resume sale · 1 item')
+ tap('Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done','Exit','Resume sale · 1 item','Cash','95','Exit','Resume sale · 1 item','Add-on','Pendant','Round','Exit','Resume sale · 1 item')
  assert p.locator('.piece').count()==1
  tap('Save sale · RM 95','Prices')
  shot('guide')
@@ -53,6 +53,8 @@ with sync_playwright() as pw:
  p.set_viewport_size({'width':360,'height':760})
  tap('Insights')
  assert 'RM 95' in p.locator('.hero').inner_text()
- tap('Sale','Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done','Payment','98.50','Add-on','Charm','Oval','Alphabet','STG','P','A','Done','46')
+ tap('Sale','Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done','98.50','Add-on','Charm','Oval','Alphabet','STG','P','A','Done','46')
+ assert p.locator('.linked .quick button').first.inner_text()=='30'
+ assert p.locator('.quick button').evaluate_all('buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth && b.offsetHeight<=48)')
  assert p.get_by_role('button',name='Save sale · RM 144.50').count()==1
  print('Guide passed')

@@ -134,31 +134,44 @@ export function usePriceGuide(page) {
   return { entries, save, status };
 }
 
-export function suggestedPrices(entries, item, history) {
-  const usage = isExtra(item) ? "addon" : "main";
-  const candidates = entries.filter(
-    (e) =>
-      e.kind === "price" &&
-      e.category === item.category &&
-      (e.usage === "both" || e.usage === usage),
-  );
-  const amounts = candidates
-    .sort((a, b) => Number(Boolean(b.version)) - Number(Boolean(a.version)))
-    .map((e) =>
-      e.cents % 100 ? (e.cents / 100).toFixed(2) : String(e.cents / 100),
-    );
-
-  if (!amounts.length)
-    return history
-      .filter(
-        (y) =>
-          y.category === item.category &&
-          isExtra(y) === isExtra(item) &&
-          !y.extras.length &&
-          y.cents > 0,
-      )
-      .slice(0, 2)
-      .map((y) => String(y.cents / 100));
-  return amounts;
+// Compare complete guide alternatives so Paperclip, M-Paper and Skinny Snake
+// remain distinct. Prices always come from the team's current guide.
+function detailKey(value) {
+  const word = (value || "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/ (?:chains?|earrings?|rings?|charms?|alone|bracelets?|necklaces?)$/g, "")
+    .replace(/ (?:charms?|chain)$/g, "");
+  return ({
+    "m paperclip": "m paper", "beaded": "bead",
+    "thick slider": "thick", "twisted": "twist", "alphabet": "letter",
+  })[word] || word;
 }
-
+export function suggestedPrices(entries, item, history) {
+  const extra = isExtra(item);
+  const usage = extra ? "addon" : "main";
+  const details = [
+    item.category === "Charm" && item.letter ? "Letter" : "",
+    item.chain, item.style, item.series, item.shape, item.metal, item.base, item.colour,
+  ].map(detailKey).filter(k => k && k !== "none" && k !== "others");
+  const candidates = entries.filter(e =>
+    e.kind === "price" && e.category === item.category &&
+    (e.usage === "both" || e.usage === usage)
+  ).map(e => {
+    // A colour inside a longer product description is not enough to price it.
+    const alternatives = e.name.split(/[\/()]/).map(detailKey);
+    const index = details.findIndex(d => alternatives.includes(d));
+    return {e, score: index < 0 ? 0 : 10 - index};
+  }).sort((a,b) => b.score - a.score ||
+    Number(Boolean(b.e.version)) - Number(Boolean(a.e.version)) ||
+    Number(b.e.usage === usage) - Number(a.e.usage === usage));
+  const amounts = candidates.map(({e}) =>
+    e.cents % 100 ? (e.cents / 100).toFixed(2) : String(e.cents / 100));
+  const match = candidates[0]?.score ? amounts[0] : null;
+  if (!amounts.length) {
+    const prior = history.filter(y => y.category === item.category &&
+      isExtra(y) === extra && !y.extras.length && y.cents > 0);
+    for (const y of prior.slice(0,2)) amounts.push(String(y.cents / 100));
+  }
+  if (item.parentId) amounts.splice(match ? 1 : 0, 0, "0");
+  return { amounts: [...new Set(amounts)], match };
+}

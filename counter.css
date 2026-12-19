@@ -2297,3 +2297,54 @@ main.shell > .dayNotice {
   outline-offset: 2px;
   background: #dceee3;
 }
+
+/* Keep checkout on a single screen for customers without a profile. */
+.checkoutCustomer {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+  padding: 0 12px;
+  margin: 12px 0;
+}
+.checkoutCustomer[open] { padding-bottom: 14px; }
+.checkoutCustomer summary { min-height: 48px; font-weight: 650; gap: 8px; }
+.checkoutCustomer summary small {
+  margin: 0 0 0 auto;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.checkoutCustomer summary svg { width: 16px; flex: none; }
+.checkoutCustomer[open] summary svg { transform: rotate(180deg); }
+.checkoutCustomer[open] summary { border-bottom: 1px solid var(--line); }
+.checkout .payment { margin: 12px 0; }
+.checkout .payment button { min-height: 66px; gap: 4px; }
+.checkout .payment button svg { width: 21px; height: 21px; }
+.quick button { min-width: max-content; white-space: nowrap; }
+.quick .priceMatch { gap: 4px; }
+.quick .priceMatch[aria-pressed="false"] {
+  color: var(--dark);
+  background: #e3f1e8;
+  border-color: #91b7a2;
+}
+.quick .priceMatch svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.savedReceipt:has(.lastActions) { flex-wrap: wrap; padding: 10px 12px; }
+.lastActions { display: flex; gap: 6px; margin-left: auto; }
+.lastActions button { margin: 0; font-size: 13px; flex: 1 0 auto; }
+@media (max-width: 580px) {
+  .lastActions { width: 100%; }
+}
+.receiptAmount { display: grid; text-align: right; justify-items: end; }
+.receiptAmount small { margin: 4px 0 0; }
+.paymentLink {
+  padding: 0 6px;
+  margin: 0 -6px -9px 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--dark);
+  background: transparent;
+  border: none;
+  gap: 5px;
+}
+.ledger .receipt .paymentLink svg { width: 13px; height: 13px; transform: none; }
+.paymentEdit .payment { margin: 16px 0 0; }
+.paymentEdit .payment button { min-height: 52px; }

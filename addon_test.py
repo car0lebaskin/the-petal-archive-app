@@ -24,7 +24,9 @@ with sync_playwright() as pw:
   tap('Exit')
  tap('Set place','The Campus','Save details','Necklace','Snake','Oval','Plain','STG','P','Blue')
  assert 'Add-ons' not in p.locator('.rail').inner_text()
- tap('Done','F','Malay','30s','Payment','Cash','95','Add-on')
+ tap('Done')
+ p.locator('.checkoutCustomer summary').tap()
+ tap('F','Malay','30s','Cash','95','Add-on')
  shot('types')
  assert len(p.locator('dialog[open] .grid button').all_text_contents())==9
  tap('Pendant','Cancel item')

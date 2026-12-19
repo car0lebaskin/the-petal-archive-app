@@ -36,7 +36,7 @@ with sync_playwright() as pw:
   tap(p,'Connect and sync')
   p.get_by_role('button',name='Family synced').wait_for()
  first=phone()
- tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Payment','Cash','89','Save sale · RM 89')
+ tap(first,'Ring','Signet','Round','Plain','STG','P','Blue','Done','Cash','89','Save sale · RM 89')
  join(first,'a'*32)
  first.wait_for_timeout(400)
  assert len(backend['log'])==1
@@ -71,3 +71,62 @@ with sync_playwright() as pw:
  tap(second,'Prices')
  second.get_by_text('RM 107.50',exact=True).first.wait_for()
  print('price sync passed')
+
+ # A void must target the receipt just saved on this phone, including offline.
+ def wake(page):
+  page.evaluate("window.dispatchEvent(new Event('online'))")
+ def synced(page):
+  page.get_by_role('button',name='Family synced',exact=True).wait_for(state='attached')
+ tap(first,'Sale','Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done')
+ assert first.locator('.quick button').first.inner_text()=='107.50'
+ tap(first,'Cash','107.50','Save sale · RM 107.50')
+ synced(first)
+ original=backend['log'][-1]
+ assert original['payment']=='Cash'
+ wake(second)
+ tap(second,'Sale','Manage sales')
+ second.locator('.paymentLink').filter(has_text='Cash').wait_for()
+ assert second.locator('.sheet tbody tr').count()==0
+ second.locator('.sheetWrap summary').tap()
+ second.locator('.sheet tbody tr').first.wait_for()
+ assert 'Cash' in second.locator('.sheet tbody').inner_text()
+ second.locator('.sheetWrap summary').tap()
+ second.locator('.sheet tbody tr').first.wait_for(state='detached')
+ second.locator('.paymentLink').tap()
+ tap(second,'Cancel payment change')
+ assert not second.locator('.receipt[open]').count()
+ second.locator('.paymentLink').tap()
+ tap(second,'Grab / QR')
+ second.locator('.paymentLink').filter(has_text='Grab / QR').wait_for()
+ synced(second)
+ corrected=backend['log'][-1]
+ assert corrected['payment']=='Grab / QR'
+ assert {k:v for k,v in corrected.items() if k not in ('payment','version')}=={k:v for k,v in original.items() if k not in ('payment','version')}
+ assert 'RM 107.50' in second.locator('.reportPayments > div').filter(has_text='Grab / QR').inner_text()
+ wake(first)
+ first.get_by_role('button',name='Undo last sale').wait_for(state='detached')
+ tap(first,'Manage sales')
+ first.locator('.paymentLink').filter(has_text='Grab / QR').wait_for()
+ tap(first,'Sale','Necklace','Paperclip','Oval','Plain','STG','MOP','Blue','Done')
+ assert first.locator('.quick button').first.inner_text()=='105'
+ tap(first,'Card','105','Save sale · RM 105')
+ synced(first)
+ target=backend['log'][-1]
+ first.context.set_offline(True)
+ first.once('dialog',lambda d:d.dismiss())
+ tap(first,'Undo last sale')
+ assert first.locator('.hero .amount').inner_text().endswith('212.50')
+ first.once('dialog',lambda d:d.accept())
+ tap(first,'Undo last sale')
+ first.get_by_text('Sale voided · RM 105',exact=True).wait_for()
+ assert not first.get_by_role('button',name='Undo last sale').count()
+ assert first.locator('.hero .amount').inner_text().endswith('107.50')
+ first.context.set_offline(False)
+ wake(first)
+ synced(first)
+ assert backend['log'][-1]['id']==target['id'] and backend['log'][-1]['voided']
+ wake(second)
+ second.locator('.receiptAmount b').filter(has_text='Void').nth(1).wait_for()
+ assert second.locator('.paymentLink').count()==1
+ assert second.locator('.hero .amount').inner_text().endswith('107.50')
+ print('Quick payment correction, deferred sheet, smart prices and offline undo passed')

@@ -55,6 +55,7 @@ with sync_playwright() as pw:
     assert picker.input_value()==yesterday
     total(200)
     assert 'Closed' in p.locator('.hero').inner_text()
+    assert not p.locator('.paymentLink').count()
     assert p.locator('.receipt').count()==3
     assert 'RM 95' in p.locator('.reportPayments').inner_text()
     assert 'RM 105' in p.locator('.reportPayments').inner_text()
@@ -105,7 +106,9 @@ with sync_playwright() as pw:
     total(89)
     assert p.evaluate("JSON.parse(localStorage.getItem('tpa-days'))")==state
     assert p.evaluate("JSON.parse(localStorage.getItem('tpa-trading'))")==active
-    tap('Manage sales','Day','Yesterday')
+    tap('Manage sales')
+    assert picker.input_value()==active
+    tap('Yesterday')
     total(200)
     assert sort.input_value()=='oldest'
     tap('Active day')

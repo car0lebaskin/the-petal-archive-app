@@ -63,6 +63,8 @@ with sync_playwright() as pw:
  swipe(-165)
  tap('Grab / QR','89')
  swipe(165)
- assert p.get_by_role('heading',name='Customer').is_visible()
- tap('Payment','Save sale · RM 89')
+ assert p.get_by_role('heading',name='Checkout').is_visible()
+ assert p.locator('.checkoutCustomer[open]').count()==1
+ p.locator('.checkoutCustomer summary').tap()
+ tap('Save sale · RM 89')
  print('OK')
