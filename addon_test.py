@@ -17,6 +17,11 @@ with sync_playwright() as pw:
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),n
  def shot(s):
   p.wait_for_timeout(400);p.screenshot(path='/tmp/'+s+'.png')
+ for category in ('Ring','Earring','Bangle','Bracelet','Charm','Necklace','Pendant','Chain','Coaster'):
+  tap(category)
+  styles=[s for s in p.locator('.rail small').all_text_contents() if 'style' in s.lower()]
+  assert styles==([category+' style'] if category in ('Ring','Earring') else []),category
+  tap('Exit')
  tap('Set place','The Campus','Save details','Necklace','Snake','Oval','Plain','STG','P','Blue')
  assert 'Add-ons' not in p.locator('.rail').inner_text()
  tap('Done','F','Malay','30s','Payment','Cash','95','Add-on')
@@ -27,6 +32,7 @@ with sync_playwright() as pw:
  tap('Add separate item','Charm')
  assert 'Add-on' not in p.locator('.editor').inner_text()
  fields=p.locator('.rail small').all_text_contents()
+ assert fields[0]=='Shape' and 'Style' not in fields
  tap('Exit','Resume sale · 1 item','Add-on','Charm')
  assert fields==p.locator('.rail small').all_text_contents()
  tap('Cancel item','Add-on')
@@ -72,7 +78,7 @@ with sync_playwright() as pw:
  p.on('dialog',lambda d:d.accept())
  p.get_by_role('button',name='Remove',exact=True).last.tap()
  assert p.locator('.piece').count()==2
- tap('Add-on','Charm','Letter','Round','Alphabet','STG','P','A','Done','30','Save changes · RM 200')
+ tap('Add-on','Charm','Round','Alphabet','STG','P','A','Done','30','Save changes · RM 200')
  p.get_by_text('Sale updated · RM 200').wait_for()
  assert 'RM 105' in p.locator('.upsell').inner_text()
  print('Passed')

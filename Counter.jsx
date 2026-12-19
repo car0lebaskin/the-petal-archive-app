@@ -197,20 +197,10 @@ function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }
           ]),
         ]
       : []),
-    ...(["Earring", "Ring", "Bangle", "Charm", "Bracelet"].includes(c)
-      ? [
-          opt(
-            "style",
-            c === "Ring" || c === "Earring" ? c + " style" : "Style",
-            {
-              Ring: ["Adjustable", "Signet", "CZ"],
-              Earring: ["Stud", "Hoop", "Hook", "Dangle"],
-              Bangle: ["Curb", "Open link"],
-              Bracelet: ["Slider", "Toggle", "Plain"],
-              Charm: ["Letter", "Floral", "STG PDP", "Plain"],
-            }[c],
-          ),
-        ]
+    ...(c === "Ring"
+      ? [opt("style", "Ring style", ["Adjustable", "Signet", "CZ"])]
+      : c === "Earring"
+      ? [opt("style", "Earring style", ["Stud", "Hoop", "Hook", "Dangle"])]
       : []),
     ...(c === "Chain"
       ? []

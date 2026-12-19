@@ -53,6 +53,6 @@ with sync_playwright() as pw:
  p.set_viewport_size({'width':360,'height':760})
  tap('Insights')
  assert 'RM 95' in p.locator('.hero').inner_text()
- tap('Sale','Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done','Payment','98.50','Add-on','Charm','Letter','Oval','Alphabet','STG','P','A','Done','46')
+ tap('Sale','Necklace','Snake','Oval','Plain','STG','MOP','Blue','Done','Payment','98.50','Add-on','Charm','Oval','Alphabet','STG','P','A','Done','46')
  assert p.get_by_role('button',name='Save sale · RM 144.50').count()==1
  print('Guide passed')
