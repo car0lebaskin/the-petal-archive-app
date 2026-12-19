@@ -113,6 +113,12 @@ export function useChoiceEdit(category, step, clearValue) {
   const hold = useHold(step, editing, edit);
   const [target, ask] = useState(null);
   const [error, setError] = useState("");
+  const [notice, announce] = useState(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => announce(null), 2200);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const dialog = useRef(null);
   useEffect(() => {
     edit(false);
@@ -151,11 +157,15 @@ export function useChoiceEdit(category, step, clearValue) {
       editing,
       hold,
       removed,
+      matches,
       options(values, selected) {
-        const choices = values.filter(
-          (v) => !contains(removed, v) || v === selected,
-        );
-        const visible = [...choices, ...restored.filter((v) => !contains(choices, v))];
+        const seen = new Set();
+        const visible = [...values, ...restored].filter(v => {
+          const id = normalize(v);
+          if (seen.has(id) || (contains(removed, v) && !matches(v, selected))) return false;
+          seen.add(id);
+          return true;
+        });
         if (!order.length) return visible;
         const rank = new Map(order.map((v,i) => [v,i]));
         return visible.sort((a,b) =>
@@ -173,15 +183,22 @@ export function useChoiceEdit(category, step, clearValue) {
         update(key, "order", false, [...new Set([...next, ...moved.slice(i)])]);
       },
       restore: (v) => update(key, v, false),
-      use(v) {
-        if (!contains(removed, v)) return true;
-        if (paired() && !confirm("Restore “" + v + "” on all connected phones?")) return false;
-        return update(key, v, false);
+      use(input, values) {
+        const hidden = removed.find(v => matches(v, input));
+        const known = [...values, ...restored].find(v => matches(v, input));
+        const name = known || hidden || input;
+        if (hidden && paired() &&
+            !window.confirm("Restore “" + name + "” on all connected phones?")) return null;
+        // Explicit new choices use the same shared list as restored choices.
+        if ((hidden || !known) && !update(key, name, false)) return null;
+        setError("");
+        announce({ text: name + (hidden ? " restored" : known ? " selected" : " added") });
+        return name;
       },
       request: (name, title, selected) => ask({ name, title, key, selected }),
     };
   }
-  function confirm() {
+  function confirmDelete() {
     if (!target || !update(target.key, target.name, true)) return;
     if (target.selected) clearValue(target.key);
     ask(null);
@@ -224,7 +241,7 @@ export function useChoiceEdit(category, step, clearValue) {
             {error && <p role="alert">{error}</p>}
             <div className="choiceActions">
               <button onClick={() => ask(null)}>Cancel</button>
-              <button className="confirmChoice" onClick={confirm}>
+              <button className="confirmChoice" onClick={confirmDelete}>
                 <Trash2 />
                 Yes, delete
               </button>
@@ -234,7 +251,7 @@ export function useChoiceEdit(category, step, clearValue) {
       </dialog>
     </>
   );
-  return { editing, edit, field, prompt };
+  return { editing, edit, field, prompt, notice: notice?.text };
 }
 
 export function ChoiceButton({

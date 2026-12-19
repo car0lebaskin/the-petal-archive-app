@@ -155,6 +155,41 @@ with sync_playwright() as pw:
     tap(one,'Done editing','Exit','Ring')
     btn(one,'Signet').wait_for(state='hidden')
     assert shared['style-Ring','signet']['hidden']
+    # A removed built-in entered through Other must prompt on a paired phone.
+    tap(one,'Exit','Necklace','Edit choices','Delete Kiss','Yes, delete','Done editing')
+    synced(one)
+    tap(three,'Done editing','Exit','Necklace')
+    wake(three)
+    btn(three,'Kiss').wait_for(state='hidden')
+    tap(three,'Other')
+    entry=three.get_by_label('Enter chain')
+    entry.fill('  kiss  ')
+    prompts=[]
+    def restore(d):
+        prompts.append(d.message)
+        if len(prompts)==1:d.dismiss()
+        else:d.accept()
+    three.on('dialog',restore)
+    tap(three,'Use')
+    assert entry.is_visible() and shared['chain','kiss']['hidden']
+    tap(three,'Use')
+    assert len(prompts)==2 and 'Kiss' in prompts[0]
+    assert three.locator('.rail strong').first.inner_text()=='Kiss'
+    synced(three)
+    wake(one)
+    btn(one,'Kiss').wait_for()
+    assert not shared['chain','kiss']['hidden']
+    # New styles sync without saving a transaction and stay scoped to the category.
+    tap(three,'Exit','Bangle','Other')
+    three.get_by_label('Enter bangle style').fill('Kiss')
+    tap(three,'Use')
+    synced(three)
+    wake(one)
+    tap(one,'Exit','Bangle')
+    btn(one,'Kiss').wait_for()
+    assert shared['style-Bangle','kiss']['name']=='Kiss'
+    tap(one,'Exit','Ring')
+    assert not btn(one,'Kiss').count()
     assert not errors, errors
     assert all(q['changes']==[] for q in requests)
     print("Shared dragging, removals, restore, polling, legacy merge, offline recovery and retry passed.")

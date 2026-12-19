@@ -123,6 +123,7 @@ function Choices({
   const [other, O] = useState(false);
   const list = manager ? manager.options(values, value) : values;
   const editing = manager?.editing;
+  const isSelected = v => manager ? manager.matches(value, v) : value === v;
   return (
     <section className="group">
       <h3>{title}</h3>
@@ -133,9 +134,9 @@ function Choices({
             name={v}
             list={list}
             title={title}
-            selected={value === v}
+            selected={isSelected(v)}
             manager={manager}
-            pick={() => on(value === v ? "" : v)}
+            pick={() => on(isSelected(v) ? "" : v)}
           >
             {!background && colors[v] && (
               <i style={{ background: colors[v] }} />
@@ -155,22 +156,30 @@ function Choices({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const v = e.currentTarget.other.value.trim();
-            if (v && (!manager || manager.use(v))) {
-              O(false);
-              on(v);
+            const input = e.currentTarget.elements.namedItem("other");
+            const v = clean(input.value);
+            if (!v) {
+              input.setCustomValidity("Enter a name first.");
+              input.reportValidity();
+              return;
             }
+            const choice = manager ? manager.use(v, values) : v;
+            if (!choice) return;
+            O(false);
+            on(choice);
           }}
         >
           <input
             autoFocus
             name="other"
+            required
+            onInput={e => e.currentTarget.setCustomValidity("")}
             aria-label={"Enter " + title.toLowerCase()}
             enterKeyHint="done"
             maxLength="60"
             placeholder={"Enter " + title.toLowerCase()}
           />
-          <button className="dark">Use</button>
+          <button className="dark" type="submit">Use</button>
         </form>
       )}
     </section>
@@ -363,7 +372,7 @@ function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }
           <span className="choiceHint">Drag to move · Tap to delete</span>
         ) : (
           <>
-            <small>Swipe for fields</small>
+            <small className="choiceNotice" aria-live="polite">{choices.notice || "Swipe for fields"}</small>
             <button
               className="quiet editChoices"
               onClick={() => choices.edit(true)}

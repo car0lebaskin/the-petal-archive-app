@@ -1145,6 +1145,13 @@ form button.dark {
 .sequence small {
   font-size: 12px;
 }
+.sequence .choiceNotice {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.sequence > span, .sequence .editChoices { flex-shrink: 0; }
 .rail {
   margin: 0 0 16px;
   padding: 0;

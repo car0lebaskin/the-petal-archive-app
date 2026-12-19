@@ -33,7 +33,22 @@ with sync_playwright() as pw:
   p.wait_for_timeout(730)
   event('touchEnd')
   p.wait_for_timeout(150)
- tap('Necklace','Snake','Round','Plain','STG')
+ tap('Chain','Other')
+ p.get_by_label('Enter chain').fill('kiss')
+ tap('Use')
+ assert p.locator('.rail strong').first.inner_text()=='Kiss'
+ tap('Back')
+ assert button('Kiss').get_attribute('aria-pressed')=='true'
+ assert not button('kiss').count()
+ tap('Exit','Bangle','Other')
+ p.get_by_label('Enter bangle style').fill('Kiss')
+ tap('Use')
+ assert p.locator('.rail strong').first.inner_text()=='Kiss'
+ tap('Exit')
+ p.reload()
+ tap('Bangle','Kiss')
+ assert p.locator('.rail strong').first.inner_text()=='Kiss'
+ tap('Exit','Necklace','Snake','Round','Plain','STG')
  hold('White')
  shot('choiceShake')
  assert p.locator('.editingChoices').count()==1
