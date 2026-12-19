@@ -53,7 +53,7 @@ def synced(p):
     p.wait_for_function("() => JSON.parse(localStorage.getItem('tpa-product-choices-v2'))?.pending.length===0")
 
 def phone(old=None):
-    ctx = b.new_context(viewport={'width':360,'height':760},has_touch=True,is_mobile=True,service_workers='block')
+    ctx = b.new_context(viewport={'width':360,'height':760},has_touch=True,is_mobile=True,reduced_motion='reduce',service_workers='block')
     ctx.route('**/api/family',serve)
     p = ctx.new_page()
     p.set_default_timeout(6000)
@@ -88,7 +88,40 @@ with sync_playwright() as pw:
     btn(one,'Delete Cable').wait_for()
     btn(one,'Delete Snake').wait_for()
     assert not shared['chain','snake']['hidden']
+    # Drag in edit mode, then check sync without reloading the receiving phone.
+    touch_sessions={p:p.context.new_cdp_session(p) for p in (one,two)}
+    def drag(page,source,target,hold=False):
+        c=touch_sessions[page]
+        def touch(kind,box=None):
+            pts=[] if not box else [dict(x=box['x']+box['width']/2, y=box['y']+box['height']/2)]
+            c.send("Input.dispatchTouchEvent",dict(type=kind,touchPoints=pts))
+        btn(page,source).evaluate("e=>e.scrollIntoView({block:'nearest'})")
+        page.wait_for_timeout(280)
+        touch('touchStart',btn(page,source).bounding_box())
+        if hold:page.wait_for_timeout(680)
+        touch('touchMove',btn(page,target).bounding_box())
+        page.wait_for_timeout(100)
+        assert page.locator('.dropChoice').count()==1
+        touch('touchEnd')
+        page.wait_for_timeout(200)
+        assert not page.locator('dialog[open]').count()
+    def first(page,value):
+        page.wait_for_function("v=>document.querySelector('.choiceTile')?.dataset.choice===v",arg=value)
+    drag(two,'Delete Snake','Delete Cable')
+    first(two,'Snake')
+    synced(two)
+    wake(one)
+    first(one,'Snake')
+    tap(one,'Done editing')
+    drag(one,'M-Paper','Delete Snake',True)
+    first(one,'M-Paper')
+    synced(one)
+    wake(two)
+    first(two,'M-Paper')
     two.context.set_offline(True)
+    drag(two,'Delete Cable','Delete Snake')
+    assert not two.evaluate("navigator.onLine")
+    assert shared['order:chain','order']['order'][:3]==['M-Paper','Snake','Cable']
     tap(two,'Delete M-Paper','Yes, delete')
     two.get_by_text('Waiting to sync choices',exact=False).wait_for()
     assert ('chain','m-paper') not in shared
@@ -98,12 +131,15 @@ with sync_playwright() as pw:
     synced(two)
     wake(one)
     btn(one,'Restore M-Paper').wait_for()
+    first(one,'Cable')
+    assert shared['order:chain','order']['order'][:3]==['M-Paper','Cable','Snake']
     tap(one,'Restore M-Paper')
     synced(one)
     three=phone({'chain':{'removed':['Snake','Cable','M-Paper']}})
     synced(three)
     for label in ('Snake','Cable','M-Paper'):
         btn(three,label).wait_for()
+    first(three,'M-Paper')
     # A choice error must not stop the ordinary receipt sync path.
     failed=True
     tap(one,'Delete Cable','Yes, delete')
@@ -121,4 +157,4 @@ with sync_playwright() as pw:
     assert shared['style-Ring','signet']['hidden']
     assert not errors, errors
     assert all(q['changes']==[] for q in requests)
-    print("Shared removals, restore, polling, legacy merge, offline recovery and retry passed.")
+    print("Shared dragging, removals, restore, polling, legacy merge, offline recovery and retry passed.")

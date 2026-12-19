@@ -2250,3 +2250,50 @@ main.shell > .dayNotice {
   .filters:has(.dateShortcut) .switch button { padding-inline: 7px; }
   .dayList { padding-inline: 12px; }
 }
+
+.ledgerSort, .ledgerSort label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ledgerSort { margin-top: 8px; justify-content: space-between; }
+.ledgerSort label { margin: 0; min-width: 0; color: var(--dark); }
+.ledgerSort svg { width: 16px; flex: none; }
+.ledgerSort select {
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 34px 6px 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.saleNumber {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dark);
+  background: #e4efe9;
+  border-radius: 6px;
+  padding: 3px 6px;
+  margin-right: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.editingChoices .choiceTile { touch-action: none; cursor: grab; }
+.editingChoices .choiceTile.movingChoice {
+  animation: none;
+  cursor: grabbing;
+  z-index: 5;
+  opacity: .82;
+  box-shadow: 0 5px 18px #0e412f40;
+  background: var(--paper);
+  border-color: var(--dark);
+  scale: 1.06;
+}
+.editingChoices .choiceTile.dropChoice {
+  animation: none;
+  outline: 2px dashed var(--dark);
+  outline-offset: 2px;
+  background: #dceee3;
+}

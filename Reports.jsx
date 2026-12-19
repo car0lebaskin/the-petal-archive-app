@@ -13,8 +13,9 @@ import {
   BarChart3,
   BookOpen,
   Search,
+  ArrowDownUp,
 } from "lucide-react";
-import { today, rm, sum, describe, download, ledger, read, revise } from "./ledger";
+import { byTime, saleNumbers, today, rm, sum, describe, download, ledger, read, revise } from "./ledger";
 import Summary from "./Summary";
 export const inSession = (r, s, date) =>
   r.date === date && keyFor(r) === keyFor(s);
@@ -470,8 +471,34 @@ function DayReport({ rows, sales, days, active, viewed, pick, breakdown, toggle,
   );
 }
 
+const sortModes = {
+  latest: "Latest first",
+  oldest: "Oldest first",
+  type: "Item type A–Z",
+  payment: "Payment A–Z",
+  high: "Highest amount",
+  low: "Lowest amount",
+};
+function sortReceipts(rows, mode) {
+  if (mode === "oldest") return [...rows].sort(byTime);
+  const key = mode === "type" ? r => r.items[0]?.category || ""
+    : mode === "payment" ? r => r.payment || ""
+    : mode === "high" || mode === "low" ? r => sum(r.items) : null;
+  const keys = key && new Map(rows.map(r => [r, key(r)]));
+  return [...rows].sort((a,b) => {
+    if (keys) {
+      const x = keys.get(a), y = keys.get(b);
+      const delta = typeof x === "string" ? x.localeCompare(y)
+        : mode === "high" ? y - x : x - y;
+      if (delta) return delta;
+    }
+    return byTime(b,a);
+  });
+}
+
 export default function Reports({
   rows,
+  allRows,
   session,
   date,
   reload,
@@ -512,6 +539,8 @@ export default function Reports({
       );
     }
   }
+  const [sort, setSort] = useState(() => read("tpa-ledger-sort", "latest"));
+  const numbers = React.useMemo(() => saleNumbers(allRows), [allRows]);
   const [picked, setPicked] = useState("");
   const [breakdown, toggle] = useState(false);
   const [onlyAdd, only] = useState(false);
@@ -538,10 +567,13 @@ export default function Reports({
   ), [rows, scope, viewed, date, session, place, bazaar, from, to]);
   const sales = React.useMemo(() => filtered.filter((r) => !r.voided), [filtered]);
   const dayCharts = daily && breakdown && sales.length > 0 && !manage;
-  const shown = !onlyAdd && !search ? filtered : filtered.filter(
+  const sorted = React.useMemo(() => sortReceipts(filtered, sort), [filtered,sort]);
+  const query = search.trim().toLowerCase();
+  const number = /^#\d+$/.test(query) ? Number(query.slice(1)) : null;
+  const shown = !onlyAdd && !query ? sorted : sorted.filter(
     (r) =>
       (!onlyAdd || upsell(r.items).count > 0) &&
-      [
+      (number !== null ? numbers.get(r.id) === number : [
         r.location,
         r.eventName,
         r.payment,
@@ -550,7 +582,7 @@ export default function Reports({
       ]
         .join(" ")
         .toLowerCase()
-        .includes(search.toLowerCase()),
+        .includes(query)),
   );
   const listControls = (<>
         <button
@@ -563,7 +595,8 @@ export default function Reports({
         <label className="search">
           <Search />
           <input
-            placeholder="Find a piece, place or payment"
+            aria-label="Search by sale number, piece, place or payment"
+            placeholder="Sale #, piece, place or payment"
             value={search}
             onChange={(e) => Q(e.target.value)}
           />
@@ -594,7 +627,7 @@ export default function Reports({
     <div className="enter">
       <div className="row">
         <h1>{manage ? "Manage sales" : "Insights"}</h1>
-        <button disabled={!filtered.length} onClick={() => download(filtered)}>
+        <button disabled={!filtered.length} onClick={() => download(sorted, false, numbers)}>
           <Download />
           Export CSV
         </button>
@@ -715,9 +748,27 @@ export default function Reports({
             <button className="quiet" onClick={() => day(date)}>Day close</button>
           )}
         </div>
+        {filtered.length > 0 && (
+          <div className="ledgerSort">
+            <small>Daily sale #</small>
+            <label>
+              <ArrowDownUp />
+              <select aria-label="Sort sales" value={sort} onChange={e => {
+                const mode = e.target.value;
+                setSort(mode);
+                L(15);
+                try { localStorage.setItem("tpa-ledger-sort", JSON.stringify(mode)); }
+                catch { /* Keep sorting available without persistent storage. */ }
+              }}>
+                {Object.entries(sortModes).map(([key,label]) =>
+                  <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
         {daily && filtered.length > 0 && (
           <details className="receiptFilters">
-            <summary><Search /> Search and filter{onlyAdd || search ? " · " + shown.length + " results" : ""}<ChevronDown /></summary>
+            <summary><Search /> Search by # or details{onlyAdd || search ? " · " + shown.length + " results" : ""}<ChevronDown /></summary>
             {listControls}
           </details>
         )}
@@ -728,6 +779,7 @@ export default function Reports({
           <details key={r.id} className="receipt">
             <summary>
               <span>
+                <span className="saleNumber">#{numbers.get(r.id)}</span>
                 {r.items.map((i) => i.category).join(" + ")}
                 {upsell(r.items).count > 0 && (
                   <small className="extraCount">

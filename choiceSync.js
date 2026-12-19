@@ -39,7 +39,13 @@ export function choiceView() {
   for (const row of [...state.entries, ...state.pending])
     rows.set(identity(row),row);
   const fields = Object.create(null);
-  for (const {field, name, hidden} of rows.values()) {
+  for (const {field, name, hidden, order} of rows.values()) {
+    if (field.startsWith("order:")) {
+      const key = field.slice(6);
+      fields[key] ||= {removed: [], restored: []};
+      fields[key].order = [...new Set(order)];
+      continue;
+    }
     fields[field] ||= {removed: [], restored: []};
     fields[field][hidden ? "removed" : "restored"].push(name);
   }
@@ -57,7 +63,8 @@ export function watchChoices(refresh) {
   };
 }
 
-export function changeChoice(field, name, hidden) {
+export function changeChoice(field, name, hidden, order) {
+  if (order) field = "order:" + field;
   const state = cache();
   const id = identity({field,name});
   let tick = Date.now();
@@ -65,7 +72,7 @@ export function changeChoice(field, name, hidden) {
     if (identity(row) === id)
       tick = Math.max(tick, Number(row.version.slice(0,13)) + 1);
   state.pending = state.pending.filter(row => identity(row) !== id);
-  state.pending.push({field, name, hidden, version: tick + "-" + crypto.randomUUID()});
+  state.pending.push({field, name, hidden, order, version: tick + "-" + crypto.randomUUID()});
   persist(state);
   window.dispatchEvent(new Event(choiceWrite));
 }

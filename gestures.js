@@ -29,7 +29,7 @@ export function useGestures(onSwipe) {
       if (
         e.touches.length !== 1 ||
         e.target.closest(
-          "input,select,textarea,.sheet,.hours,.rail,.scrollRow,nav,[contenteditable]",
+          "input,select,textarea,.editingChoices .choiceTile,.sheet,.hours,.rail,.scrollRow,nav,[contenteditable]",
         )
       )
         return;

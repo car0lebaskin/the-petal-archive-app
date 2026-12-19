@@ -8,7 +8,7 @@ import {
   ArrowRight,
   Download,
 } from "lucide-react";
-import { rm, sum, today, download } from "./ledger";
+import { rm, sum, today, download, saleNumbers } from "./ledger";
 export function after(date) {
   const next = new Date(date + "T00:00:00Z");
   next.setUTCDate(next.getUTCDate() + 1);
@@ -26,6 +26,7 @@ export default function Day({
   active,
   days,
   rows,
+  allRows,
   close,
   change,
   start,
@@ -181,7 +182,7 @@ export default function Day({
         <button
           className="wide"
           disabled={!records.length}
-          onClick={() => download(records)}
+          onClick={() => download(records, false, saleNumbers(allRows))}
         >
           <Download />
           Export day

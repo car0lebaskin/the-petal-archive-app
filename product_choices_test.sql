@@ -38,6 +38,15 @@ begin
  r:=choices_test.petal_pull('test',8,rev,jsonb_build_array(hidden,hidden||'{"field":"shape"}'));
  if jsonb_array_length(r->'choices')<>2 or r->'choices'->0->>'hidden' is distinct from 'false'
  or r->'choices'->1->>'hidden' is distinct from 'true' then raise exception 'Conflict or scope';end if;
+ r:=choices_test.petal_pull('test',8,0,jsonb_build_array(restored||
+    '{"field":"order:chain","name":"order","order":["Snake","Cable"]}'));
+ if r->'choices'->2->'order' is distinct from '["Snake","Cable"]'::jsonb
+    or r->'choices'->0->>'hidden' is distinct from 'false' then raise exception 'Order or visibility';end if;
+ begin
+  perform choices_test.petal_pull('test',8,0,jsonb_build_array(restored||
+    '{"field":"order:chain","name":"order","order":["Snake",42]}'));
+  raise exception 'Expected bad order';
+ exception when others then if sqlerrm<>'Invalid order' then raise;end if;end;
 end $test$;
 select 'passed' as choice_tests;
 rollback;

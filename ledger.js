@@ -115,7 +115,20 @@ export async function pendingSales() {
     tx.onabort = () => reject(tx.error);
   });
 }
-export function download(rows, json = false) {
+// Derive a daily sequence from the complete history, including tombstones.
+// A tie between phones at the same millisecond must resolve the same way everywhere.
+export const byTime = (a,b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id);
+export function saleNumbers(allRows) {
+  const counts = new Map(), numbers = new Map();
+  for (const r of [...allRows].sort(byTime)) {
+    const n = (counts.get(r.date) || 0) + 1;
+    counts.set(r.date, n);
+    numbers.set(r.id, n);
+  }
+  return numbers;
+}
+
+export function download(rows, json = false, numbers) {
   const header = [
     "Sale",
     "Time",
@@ -141,6 +154,7 @@ export function download(rows, json = false) {
     "Attached to",
     "Price status",
     "Final price RM",
+    "Sale number",
   ];
   const data = json
     ? []
@@ -174,6 +188,7 @@ export function download(rows, json = false) {
               ? "Includes unpriced extras"
               : "Recorded",
           i.unknown ? "" : (i.cents / 100).toFixed(2),
+          numbers.get(r.id),
         ]),
       );
   const csv = [header, ...data]

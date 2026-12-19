@@ -60,6 +60,14 @@ with sync_playwright() as pw:
     assert 'RM 105' in p.locator('.reportPayments').inner_text()
     assert 'RM 0' in p.locator('.reportPayments').inner_text()
     assert 'RM 49' in picker.inner_text()
+    sort = p.get_by_label('Sort sales')
+    def sequence():
+        return p.locator('.saleNumber').all_inner_texts()
+    assert sequence()==['#3','#2','#1']
+    for mode, nums in [('oldest','123'),('type','312'),('payment','132'),('low','312'),('high','213'),('latest','321')]:
+        sort.select_option(mode)
+        assert sequence()==['#'+n for n in nums],(mode, sequence())
+    sort.select_option('oldest')
     for w in [320,360,390,430,960]:
         p.set_viewport_size({'width':w,'height':800})
         p.wait_for_timeout(180)
@@ -70,13 +78,16 @@ with sync_playwright() as pw:
     with p.expect_download() as event:tap('Export CSV')
     with event.value.path().open(encoding='utf-8-sig') as f:
         data = list(csv.DictReader(f))
+    assert [r['Sale number'] for r in data]==['1','2','3']
     assert len(data)==3 and all(r['Date']==yesterday for r in data)
     assert len([r for r in data if r['Status']=='Void'])==1
     tap('Breakdown')
     assert p.locator('.charts').count()==1 and not p.locator('.receipt').count()
     tap('Sales list')
     p.locator('.receiptFilters summary').tap()
-    p.get_by_placeholder('Find a piece, place or payment').fill('Necklace')
+    p.get_by_placeholder('Sale #, piece, place or payment').fill('#2')
+    assert sequence()==['#2']
+    p.get_by_placeholder('Sale #, piece, place or payment').fill('Necklace')
     assert p.locator('.receipt').count()==1
     tap('Previous trading day')
     assert picker.input_value()==empty
@@ -96,5 +107,8 @@ with sync_playwright() as pw:
     assert p.evaluate("JSON.parse(localStorage.getItem('tpa-trading'))")==active
     tap('Manage sales','Day','Yesterday')
     total(200)
+    assert sort.input_value()=='oldest'
+    tap('Active day')
+    assert sequence()==['#1']
     assert not errors,errors
     print("Daily history, offline navigation, receipts, export and locked dates passed")

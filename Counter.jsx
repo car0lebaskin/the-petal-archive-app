@@ -129,6 +129,7 @@ function Choices({
           <ChoiceButton
             key={v}
             name={v}
+            list={list}
             title={title}
             selected={value === v}
             manager={manager}
@@ -330,7 +331,7 @@ function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }
           {step + 1} of {fields.length}
         </span>
         {choices.editing ? (
-          <span className="choiceHint">Tap a choice to delete</span>
+          <span className="choiceHint">Drag to move · Tap to delete</span>
         ) : (
           <>
             <small>Swipe for fields</small>
@@ -1024,6 +1025,7 @@ export default function Counter() {
             date={selectedDay}
             active={date}
             days={days}
+            allRows={allRows}
             rows={rows}
             close={back}
             change={change}
@@ -1053,6 +1055,7 @@ export default function Counter() {
               date={date}
               active={date}
               days={days}
+              allRows={allRows}
               rows={rows}
               close={() => go("Insights")}
               change={change}
@@ -1445,7 +1448,7 @@ export default function Counter() {
             key={page}
             initialScope={page === "InsightsSession" ? "Day" : "All sales"}
             manage={page === "Ledger"}
-            {...{ rows, session, date, reload, days, day, correct }}
+            {...{ rows, allRows, session, date, reload, days, day, correct }}
           />
         )}
         </Suspense>
