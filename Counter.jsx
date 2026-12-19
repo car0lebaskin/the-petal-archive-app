@@ -211,6 +211,12 @@ function PriceButtons({entries, item, history, choose}) {
   );
 }
 
+const itemStyles = {
+  Ring: ["Adjustable", "Signet", "CZ"],
+  Earring: ["Stud", "Hoop", "Hook", "Dangle"],
+  Bangle: ["Curb", "Open link", "Twist"],
+};
+
 function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }) {
   const [x, S] = useState(initial),
     [step, T] = useState(0),
@@ -234,11 +240,7 @@ function Design({ initial, items, history, save, cancel, swipe, nested, canAdd }
           ]),
         ]
       : []),
-    ...(c === "Ring"
-      ? [opt("style", "Ring style", ["Adjustable", "Signet", "CZ"])]
-      : c === "Earring"
-      ? [opt("style", "Earring style", ["Stud", "Hoop", "Hook", "Dangle"])]
-      : []),
+    ...(itemStyles[c] ? [opt("style", c + " style", itemStyles[c])] : []),
     ...(c === "Chain"
       ? []
       : [

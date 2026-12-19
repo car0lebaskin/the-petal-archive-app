@@ -20,7 +20,11 @@ with sync_playwright() as pw:
  for category in ('Ring','Earring','Bangle','Bracelet','Charm','Necklace','Pendant','Chain','Coaster'):
   tap(category)
   styles=[s for s in p.locator('.rail small').all_text_contents() if 'style' in s.lower()]
-  assert styles==([category+' style'] if category in ('Ring','Earring') else []),category
+  assert styles==([category+' style'] if category in ('Ring','Earring','Bangle') else []),category
+  if category=='Bangle':
+   assert p.locator('.group h3').first.inner_text()=='Bangle style'
+   tap('Open link')
+   assert p.locator('.rail [aria-current]').inner_text().startswith('Shape')
   tap('Exit')
  tap('Set place','The Campus','Save details','Necklace','Snake','Oval','Plain','STG','P','Blue')
  assert 'Add-ons' not in p.locator('.rail').inner_text()
@@ -29,6 +33,9 @@ with sync_playwright() as pw:
  shot('types')
  assert len(p.locator('dialog[open] .grid button').all_text_contents())==9
  tap('Pendant','Cancel item')
+ tap('Add-on','Bangle','Curb','Round','Plain','STG','P','Blue','Done')
+ assert p.locator('.linked .priceMatch').inner_text()=='115'
+ p.get_by_role('button',name='Remove',exact=True).last.tap()
  assert p.locator('.piece').count()==1
  tap('Add separate item','Charm')
  assert 'Add-on' not in p.locator('.editor').inner_text()
